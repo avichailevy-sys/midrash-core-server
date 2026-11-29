@@ -254,6 +254,13 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  header{padding:13px 22px;border-bottom:1px solid #D2CBB8;background:#fff;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
  h1{font-size:18px;margin:0;font-family:Georgia,serif}
  .stat{color:#5A6473;font-size:12px}
+ nav.vw{margin-left:auto;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+ nav.vw a{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;
+   text-decoration:none;color:#26456B;padding:5px 11px;border-radius:7px;
+   border:1px solid #D9D3C2;background:#fff;white-space:nowrap}
+ nav.vw a:hover{background:#F3F0E7;border-color:#C2BAA4}
+ nav.vw .sep{width:1px;height:17px;background:#E0DAC9;margin:0 5px}
+ nav.vw svg.lk{width:9px;height:11px;color:#9AA0A8;flex:none}
  .bar{padding:11px 22px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #ECE7D9;background:#fff}
  input,select{font-size:14px;padding:8px 11px;border:1px solid #D2CBB8;border-radius:8px;background:#fff;color:#1F2B3A}
  input#q{flex:1;min-width:300px}
@@ -290,7 +297,16 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  #joinsPanel{display:none;position:fixed;inset:0;background:#fff;z-index:50;flex-direction:column}
 </style></head><body>
 <header><h1>MiDRASH Core</h1><span class="stat" id="stat">…</span>
- <button class="btn" id="joinsBtn" style="margin-left:auto;color:#26456B">Joins view</button></header>
+ <nav class="vw">
+  <a href="/notes">Catalogue notes</a>
+  <a href="/dating">Dating lookup</a>
+  <span class="sep"></span>
+  <a href="/bnfplus/" target="_blank" rel="noopener" title="password required">BnF viewer<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
+  <a href="/vatican/" target="_blank" rel="noopener" title="password required">Vatican viewer<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
+  <a href="/geniza/" target="_blank" rel="noopener">GenizaNexus</a>
+  <span class="sep"></span>
+  <button class="btn" id="joinsBtn" style="color:#26456B">Joins view</button>
+ </nav></header>
 <div class="bar">
  <input id="q" placeholder="Search everything, or any ID (ALMA / IE / FL / C-scan / FGP no.)" autocomplete="off">
  <select id="gz"><option value="">all manuscripts</option><option value="gz">from the Cairo Genizah</option><option value="nogz">not from the Genizah</option></select>
