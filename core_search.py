@@ -853,6 +853,11 @@ class H(BaseHTTPRequestHandler):
     def _s(self, body, ctype="application/json"):
         b = body.encode("utf-8"); self.send_response(200)
         self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
+        # Don't let browsers hold on to the pages or the search results. Both are
+        # small and the images, which are the heavy part, are fetched separately
+        # and still cached. Without this a deployed change can stay invisible for
+        # hours behind a stale copy in someone's browser.
+        self.send_header("Cache-Control", "no-cache, must-revalidate")
         self.end_headers(); self.wfile.write(b)
     def log_message(self,*a): pass
     def do_GET(self):
