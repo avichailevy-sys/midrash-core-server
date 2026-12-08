@@ -74,6 +74,12 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
                     (nt_sh, nt_sh + "\uffff")))
             except Exception:
                 pass
+        # transcribed text held in Core (see the Rashi section below): a Hebrew
+        # phrase typed here finds the manuscripts whose transcription carries it
+        text_hits = rashi_text_hits(term)
+        almas.update(text_hits)
+    else:
+        text_hits = {}
     where, args = [], []
     if term:
         like = f"%{term}%"; nt = norm(term)
@@ -112,6 +118,7 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
         d = dict(r)
         d["scan_types"] = [x[0] for x in c.execute(
             "SELECT DISTINCT scan_type FROM scans WHERE alma=? AND scan_type IS NOT NULL AND scan_type!=''", (r["alma"],))]
+        d["n_text"] = text_hits.get(r["alma"], 0)
         out.append(d)
     con.close()
     return {"total": total, "rows": out, "offset": offset, "limit": limit}
@@ -216,7 +223,7 @@ def manifest_pages(alma, c):
              "label": r[3], "fl": r[4]} for r in fetched]
 
 
-def detail(alma):
+def detail(alma, q=""):
     con = connect(); c = con.cursor()
     m = c.execute("SELECT * FROM manuscripts WHERE alma=?", (alma,)).fetchone()
     if not m: con.close(); return {}
@@ -233,6 +240,8 @@ def detail(alma):
         d["pages"] = manifest_pages(alma, c)
     except Exception:
         d["pages"] = []
+    # passages of transcribed text in Core that match the current search
+    d["passages"] = rashi_passages(alma, q)
     d["joins"] = [dict(r) for r in c.execute("""
         SELECT DISTINCT j.join_id, j.join_type, j.scholar, j.confidence
         FROM join_members jm JOIN joins j ON j.join_id=jm.join_id WHERE jm.alma=?""", (alma,))]
@@ -254,6 +263,16 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  header{padding:13px 22px;border-bottom:1px solid #D2CBB8;background:#fff;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
  h1{font-size:18px;margin:0;font-family:Georgia,serif}
  .stat{color:#5A6473;font-size:12px}
+ .txtb{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:999px;
+   background:#EFEAF6;color:#4B3B78;border:1px solid #DCD2EC;direction:rtl}
+ .psg{margin:4px 0 10px}
+ .p1{border:1px solid #E7E2D6;border-radius:9px;background:#FFFDF7;
+   padding:8px 11px;margin-bottom:7px}
+ .p1 .pm{font-size:11px;color:#5A6473;margin-bottom:3px;direction:rtl;text-align:right}
+ .p1 .pt{direction:rtl;text-align:right;font-size:14.5px;line-height:1.7}
+ .p1 .pt b{color:#26456B}
+ .bh{color:#1E7A46;background:#E8F3ED;border:1px solid #CFE4D8;border-radius:999px;padding:0 6px}
+ .ba{color:#A96A12;background:#F8F1E3;border:1px solid #EADFC6;border-radius:999px;padding:0 6px}
  nav.vw{margin-left:auto;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
  nav.vw a{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;
    text-decoration:none;color:#26456B;padding:5px 11px;border-radius:7px;
@@ -356,7 +375,7 @@ async function run(){const d=await (await fetch('/search?'+params())).json();tot
  document.getElementById('prev').disabled=off<=0;document.getElementById('next').disabled=to>=d.total;
  document.getElementById('rows').innerHTML=d.rows.map(x=>`<tr class="r" data-a="${esc(x.alma)}">
   <td>${x.is_genizah?'<span class="type gz">Cairo Genizah</span>':''}</td>
-  <td><div class="shelf">${esc(x.shelfmark)||'<span class=muted>—</span>'}</div><div class="mono">${esc(x.alma)}</div></td>
+  <td><div class="shelf">${esc(x.shelfmark)||'<span class=muted>—</span>'}</div><div class="mono">${esc(x.alma)}</div>${x.n_text?`<div><span class="txtb" title="found in the transcribed text of this manuscript">\u05d8\u05e7\u05e1\u05d8 · ${x.n_text}</span></div>`:''}</td>
   <td class="heb">${esc(x.title)||''}</td>
   <td>${esc(x.library)||'<span class=muted>—</span>'}</td>
   <td>${[x.city,x.country].filter(Boolean).map(esc).join(', ')||'<span class=muted>—</span>'}</td>
@@ -376,15 +395,24 @@ async function gotoPartner(alma, shelf){
 }
 async function openMs(alma){
  document.querySelectorAll('tr.r').forEach(t=>t.classList.toggle('sel',t.dataset.a===alma));
- const d=await (await fetch('/ms?alma='+encodeURIComponent(alma))).json();
+ const d=await (await fetch('/ms?alma='+encodeURIComponent(alma)+'&q='+encodeURIComponent(document.getElementById('q').value||''))).json();
  const kv=(k,v)=>v?`<div class="kv"><b>${k}:</b> ${esc(v)}</div>`:'';
  const pg=(d.pages||[]).filter(function(p){return p.fl;});
  const fl=pg.length?pg[0].fl:((d.images&&d.images[0])?d.images[0].fl:null);
  const imgHtml=fl?`<div class="img"><a href="https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/max/0/default.jpg" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="${IIIF(fl)}" onerror="this.closest('.img').innerHTML='<div class=empty style=padding:20px>image restricted by the NLI — not available for display</div>'"></a></div>`:'';
+ const psg=d.passages||[];
+ const psgHtml=psg.length?`<div class="k">Transcribed text matching your search (${psg.length})</div>
+  <div class="psg">`+psg.map(function(x){
+    return '<div class="p1"><div class="pm">'+esc(x.witness)+' \u00b7 '+esc(x.verse)
+      +(x.page?' \u00b7 '+esc(x.page):'')
+      +' <span class="'+(x.by_hand?'bh':'ba')+'">'+(x.by_hand?'\u05ea\u05d5\u05e7\u05df \u05d1\u05d9\u05d3':'\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9')+'</span></div>'
+      +'<div class="pt heb">'+(x.dh?'<b>'+esc(x.dh)+'</b> ':'')+esc(x.text||'')+'</div></div>';
+  }).join('')+`</div>`:'';
  document.getElementById('detail').innerHTML=`<h2 class="heb">${esc(d.shelfmark||d.alma)}</h2>
   <div class="kv heb">${esc(d.title||'')}</div>
   ${d.is_genizah?'<div class="kv"><b>Origin:</b> Cairo Genizah</div>':''}
   ${imgHtml}
+  ${psgHtml}
   <div class="k">Where it is</div>
   ${kv('Library',d.library)}${kv('Place',[d.city,d.country].filter(Boolean).join(', '))}${kv('Shelfmark',d.shelfmark)}
   <div class="k">Identifiers</div>
@@ -508,6 +536,45 @@ def rashi_search(q, limit=25):
     rows = _rashi_comments(c, order[:limit], hits)
     con.close()
     return {"q": q, "total": len(order), "shown": len(rows), "rows": rows}
+
+
+def rashi_text_hits(term):
+    """{alma: number of matching passages} for a Hebrew phrase. {} if none."""
+    n = rashi_norm(term)
+    if not n or len(n) < 2:
+        return {}
+    try:
+        con = rashi_connect(); c = con.cursor()
+        rows = c.execute(
+            "SELECT w.alma, COUNT(*) FROM ftx JOIN witnesses w ON w.key=ftx.src_key "
+            "WHERE ftx MATCH ? AND ftx.kind='ms' AND w.alma!='' GROUP BY w.alma",
+            ('"%s"' % n,)).fetchall()
+        con.close()
+        return {r[0]: r[1] for r in rows}
+    except Exception:
+        return {}
+
+
+def rashi_passages(alma, term, limit=12):
+    """The matching passages of one manuscript, for the detail panel."""
+    n = rashi_norm(term)
+    if not (alma and n):
+        return []
+    try:
+        con = rashi_connect(); c = con.cursor()
+        rows = c.execute(
+            "SELECT ftx.row_no, cm.verse, w.label, cl.dh, cl.text, cl.by_hand, cl.page "
+            "FROM ftx JOIN witnesses w ON w.key=ftx.src_key "
+            "JOIN cells cl ON cl.row_no=ftx.row_no AND cl.wit_key=w.key "
+            "JOIN comments cm ON cm.row_no=ftx.row_no "
+            "WHERE ftx MATCH ? AND ftx.kind='ms' AND w.alma=? "
+            "ORDER BY ftx.row_no LIMIT ?",
+            ('"%s"' % n, alma, limit)).fetchall()
+        con.close()
+        return [{"verse": r[1], "witness": r[2], "dh": r[3], "text": r[4],
+                 "by_hand": r[5], "page": r[6]} for r in rows]
+    except Exception:
+        return []
 
 
 def rashi_all_hand(limit=25):
@@ -1124,7 +1191,7 @@ class H(BaseHTTPRequestHandler):
         if u.path=="/search":
             return self._s(json.dumps(search(g("q"),g("gz"),g("joinonly")=="1",int(g("offset","0") or 0), g("ftitle"),g("fshelf"),g("flib"),g("fplace")), ensure_ascii=False))
         if u.path=="/ms":
-            return self._s(json.dumps(detail(g("alma")), ensure_ascii=False))
+            return self._s(json.dumps(detail(g("alma"), g("q")), ensure_ascii=False))
         if u.path=="/img":
             fl=(qs.get("fl",[""])[0] or "").strip()
             size=(qs.get("s",["600"])[0] or "600").strip()
