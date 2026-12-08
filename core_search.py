@@ -370,6 +370,8 @@ let off=0, total=0;
 const JOINS_URL="https://avichailevy-sys.github.io/midrash-core/";
 const esc=s=>(s==null?'':String(s)).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const IIIF=fl=>`https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/max/0/default.jpg`;
+// a page at full size is several megabytes, far too slow to turn pages with
+const VIEW=fl=>`https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/900,/0/default.jpg`;
 async function stats(){const d=await (await fetch('/stats')).json();
  document.getElementById('stat').textContent=d.total.toLocaleString()+' manuscripts · '+d.genizah.toLocaleString()+' Genizah · '+d.images.toLocaleString()+' images · '+d.joins.toLocaleString()+' joins';}
 function params(){const p=new URLSearchParams();p.set('q',document.getElementById('q').value);
@@ -410,7 +412,7 @@ async function openMs(alma){
  const fallbackFl=(d.images&&d.images[0])?d.images[0].fl:null;
  const imgHtml=VPG.length
   ? `<div class="viewer">
-      <div class="img" id="vbox"><a id="vlink" target="_blank" rel="noopener"><img id="vimg" loading="lazy" referrerpolicy="no-referrer" onerror="vFailed()"></a><div class="empty" id="vmsg" style="display:none;padding:20px">image restricted by the NLI — not available for display</div></div>
+      <div class="img" id="vbox"><a id="vlink" target="_blank" rel="noopener"><img id="vimg" referrerpolicy="no-referrer" onerror="vFailed()" onload="this.style.opacity=1"></a><div class="empty" id="vmsg" style="display:none;padding:20px">image restricted by the NLI — not available for display</div></div>
       <div class="vnav">
         <button class="vb" id="vprev" title="previous page">‹</button>
         <input type="range" id="vsl" min="0" max="${VPG.length-1}" step="1">
@@ -458,11 +460,15 @@ async function openMs(alma){
 // canvas shows a cover. Where the labels name folios we start at the first one;
 // where they do not we start at the beginning and let the reader move.
 let VPG=[], VI=0;
-const FOLIO=/^\[?0*\d+ ?[arvb]\]?$/i;
+const FOLIO=/\d\s?[arvb]\]?$/i;
+const FRONT=/cover|binding|spine|board|flyleaf|fly leaf|guard|blank|endpaper|piatto|risguardia|colou?r chart|ruler|target|\u05db\u05e8\u05d9\u05db\u05d4/i;
 function firstRealPage(pages){
   for(let i=0;i<pages.length;i++){
+    if(FOLIO.test((pages[i].label||'').trim())) return i;
+  }
+  for(let i=0;i<pages.length;i++){
     const l=(pages[i].label||'').trim();
-    if(FOLIO.test(l)) return i;
+    if(l && !FRONT.test(l)) return i;
   }
   return 0;
 }
@@ -477,7 +483,8 @@ function vRender(){
   const img=document.getElementById('vimg'); if(!img) return;
   const msg=document.getElementById('vmsg'); if(msg) msg.style.display='none';
   img.style.display='';
-  img.src=IIIF(p.fl);
+  img.style.opacity='.3';          // dim until the new page has arrived
+  img.src=VIEW(p.fl);
   document.getElementById('vlink').href='https://nli-proxy.avichai-levy.workers.dev/IIIFv21/'+p.fl+'/full/max/0/default.jpg';
   document.getElementById('vlab').textContent=(p.label?p.label+'  \u00b7  ':'')+(VI+1)+' / '+n;
   document.getElementById('vsl').value=VI;
