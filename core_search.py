@@ -298,6 +298,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
 </style></head><body>
 <header><h1>MiDRASH Core</h1><span class="stat" id="stat">…</span>
  <nav class="vw">
+  <a href="/rashi">Rashi, Lekh Lekha</a>
   <a href="/notes">Catalogue notes</a>
   <a href="/dating">Dating lookup</a>
   <span class="sep"></span>
@@ -410,7 +411,252 @@ document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
 document.getElementById('joinsBtn').onclick=()=>{const f=document.getElementById('joinsFrame');if(!f.src)f.src=JOINS_URL;document.getElementById('joinsPanel').style.display='flex';};
 document.getElementById('joinsBack').onclick=()=>{document.getElementById('joinsPanel').style.display='none';};
 stats();run();
+// ?open=<alma> opens one manuscript straight away, so other pages can link in
+(function(){var a=new URLSearchParams(location.search).get('open');if(a)gotoPartner(a,'');})();
 </script></body></html>"""
+
+
+# --------------------------------------------------- Rashi synopsis, Lekh Lekha
+# Rashi's commentary on Parashat Lekh Lekha in four manuscript witnesses, beside
+# four reference texts. Built from the synopsis spreadsheet by load_rashi.py.
+#
+# This is the one place in Core that holds transcribed text rather than
+# catalogue data, so it is also where text search is demonstrated. The witnesses
+# are in Vienna, Paris, London and Parma; none of them is in BnFplus or the
+# Vatican viewer.
+RASHI_DB = os.path.join(os.path.dirname(os.path.abspath(DB)), "rashi.db")
+
+_HEB_POINTS = re.compile("[֑-ׇ]")
+_HEB_KEEP = re.compile("[^א-תA-Za-z0-9]+")
+_HEB_FINALS = str.maketrans("ךםןףץ",
+                            "כמנפצ")
+
+
+def rashi_norm(s):
+    """Hebrew letters only, finals folded. Must match load_rashi.py exactly."""
+    s = unicodedata.normalize("NFC", s or "")
+    s = _HEB_POINTS.sub("", s)
+    s = _HEB_KEEP.sub(" ", s)
+    return " ".join(s.translate(_HEB_FINALS).split())
+
+
+def rashi_connect():
+    c = sqlite3.connect("file:%s?mode=ro" % RASHI_DB, uri=True)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def rashi_meta():
+    con = rashi_connect(); c = con.cursor()
+    out = {
+        "witnesses": [dict(r) for r in c.execute(
+            "SELECT key,label,ie,alma FROM witnesses ORDER BY pos")],
+        "refs": [dict(r) for r in c.execute(
+            "SELECT key,label FROM refs ORDER BY pos")],
+        "n_comments": c.execute("SELECT COUNT(*) FROM comments").fetchone()[0],
+        "n_hand": c.execute("SELECT SUM(by_hand) FROM cells").fetchone()[0] or 0,
+        "n_cells": c.execute("SELECT COUNT(*) FROM cells").fetchone()[0],
+    }
+    con.close()
+    return out
+
+
+def _rashi_comments(c, row_nos, hits):
+    """Full text of each comment, with the matched cells marked."""
+    out = []
+    for n in row_nos:
+        verse = c.execute("SELECT verse FROM comments WHERE row_no=?", (n,)).fetchone()
+        refs = [dict(r) for r in c.execute(
+            "SELECT rc.ref_key key, r.label, rc.dh, rc.text FROM ref_cells rc "
+            "JOIN refs r ON r.key=rc.ref_key WHERE rc.row_no=? ORDER BY r.pos", (n,))]
+        mss = [dict(r) for r in c.execute(
+            "SELECT cl.wit_key key, w.label, w.alma, w.ie, cl.dh, cl.text, cl.src, "
+            "cl.by_hand, cl.page, cl.seq FROM cells cl "
+            "JOIN witnesses w ON w.key=cl.wit_key WHERE cl.row_no=? ORDER BY w.pos", (n,))]
+        for lst in (refs, mss):
+            for d in lst:
+                d["hit"] = (n, d["key"]) in hits
+        out.append({"row_no": n, "verse": verse[0] if verse else "",
+                    "refs": refs, "mss": mss})
+    return out
+
+
+def rashi_search(q, limit=25):
+    con = rashi_connect(); c = con.cursor()
+    n = rashi_norm(q)
+    if not n:
+        con.close()
+        return {"q": q, "total": 0, "rows": []}
+    try:
+        found = c.execute(
+            "SELECT row_no, src_key FROM ftx WHERE ftx MATCH ? ORDER BY rank",
+            ('"%s"' % n,)).fetchall()
+    except sqlite3.OperationalError:
+        con.close()
+        return {"q": q, "total": 0, "rows": [], "error": "could not read that search"}
+    hits = set()
+    order = []
+    for r in found:
+        hits.add((r["row_no"], r["src_key"]))
+        if r["row_no"] not in order:
+            order.append(r["row_no"])
+    rows = _rashi_comments(c, order[:limit], hits)
+    con.close()
+    return {"q": q, "total": len(order), "shown": len(rows), "rows": rows}
+
+
+def rashi_all_hand(limit=25):
+    """The comments where every witness was corrected by hand: the clean set."""
+    con = rashi_connect(); c = con.cursor()
+    nw = c.execute("SELECT COUNT(*) FROM witnesses").fetchone()[0]
+    order = [r[0] for r in c.execute(
+        "SELECT row_no FROM cells GROUP BY row_no "
+        "HAVING SUM(by_hand)=COUNT(*) AND COUNT(*)=? ORDER BY row_no LIMIT ?",
+        (nw, limit))]
+    rows = _rashi_comments(c, order, set())
+    con.close()
+    return {"q": "", "total": len(order), "shown": len(rows), "rows": rows}
+
+
+RASHI_PAGE = """<!doctype html><html lang=he dir=rtl><meta charset=utf-8>
+<title>MiDRASH Core — רש״י, לך לך</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<style>
+ :root{--paper:#FBFAF6;--panel:#F3F0E7;--rule:#E2DDD0;--rule2:#D2CBB8;
+   --ink:#1F2B3A;--muted:#5A6473;--accent:#26456B;
+   --hand:#1E7A46;--hand-bg:#E8F3ED;--auto:#A96A12;--auto-bg:#F8F1E3;--hit:#FFF6D8}
+ *{box-sizing:border-box}
+ body{margin:0;background:var(--paper);color:var(--ink);
+   font:15px/1.65 "Frank Ruhl Libre","Times New Roman",Georgia,serif}
+ header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+   padding:14px 22px;border-bottom:1px solid var(--rule2);background:var(--panel)}
+ h1{font-size:19px;margin:0;font-weight:600}
+ .sub{color:var(--muted);font-size:12.5px}
+ header a.back{margin-inline-start:auto;color:var(--accent);text-decoration:none;font-size:13px}
+ header a.back:hover{text-decoration:underline}
+ main{max-width:1180px;margin:0 auto;padding:20px 22px 60px}
+ .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+ input#q{flex:1;min-width:260px;padding:11px 14px;font:inherit;font-size:16px;
+   border:1px solid var(--rule2);border-radius:9px;background:#fff;color:inherit}
+ input#q:focus{outline:none;border-color:var(--accent)}
+ button{font:inherit;font-size:13.5px;padding:9px 15px;border-radius:9px;
+   border:1px solid var(--rule2);background:#fff;color:var(--accent);cursor:pointer}
+ button:hover{background:var(--panel)}
+ .hint{color:var(--muted);font-size:12.5px;margin:8px 0 18px}
+ .hint b{font-weight:600;color:var(--ink);cursor:pointer;border-bottom:1px dotted var(--rule2)}
+ .count{color:var(--muted);font-size:13px;margin:16px 0 10px}
+ .cmt{border:1px solid var(--rule);border-radius:12px;background:#fff;
+   margin-bottom:18px;overflow:hidden}
+ .cmt > .top{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;
+   padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--rule)}
+ .verse{font-weight:600}
+ .dh{color:var(--accent)}
+ .grp{padding:4px 0}
+ .grp h2{font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:600;
+   margin:12px 16px 4px;text-transform:uppercase}
+ .cell{display:grid;grid-template-columns:168px 1fr;gap:14px;
+   padding:7px 16px;border-top:1px solid #F0EDE4;align-items:start}
+ .cell:first-of-type{border-top:none}
+ .cell.hit{background:var(--hit)}
+ .lab{font-size:13px;color:var(--muted)}
+ .lab .nm{color:var(--ink);display:block}
+ .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;
+   margin-top:3px;border:1px solid transparent}
+ .b-hand{color:var(--hand);background:var(--hand-bg);border-color:#CFE4D8}
+ .b-auto{color:var(--auto);background:var(--auto-bg);border-color:#EADFC6}
+ .pg{font-size:11.5px;color:var(--muted);margin-top:2px}
+ .pg a{color:var(--accent);text-decoration:none}
+ .pg a:hover{text-decoration:underline}
+ .txt{font-size:16px;line-height:1.75}
+ .txt .d{color:var(--accent);font-weight:600}
+ .none{color:#9AA0A8;font-size:13px}
+ .empty{color:var(--muted);padding:28px 4px}
+</style>
+<header>
+ <h1>רש״י על פרשת לך לך</h1>
+ <span class=sub id=sub>טוען…</span>
+ <a class=back href="/">↶ חזרה ל־MiDRASH Core</a>
+</header>
+<main>
+ <div class=bar>
+  <input id=q placeholder="חיפוש בטקסט: מילה או צירוף מתוך רש״י" autocomplete=off>
+  <button id=clean>רק קטעים שתוקנו ביד בכל העדים</button>
+ </div>
+ <div class=hint>
+  החיפוש מתעלם מניקוד, מפיסוק ומאותיות סופיות. נסו
+  <b data-q="להנאתך ולטובתך">להנאתך ולטובתך</b> ·
+  <b data-q="פריה ורביה">פריה ורביה</b> ·
+  <b data-q="ואגדלה שמך">ואגדלה שמך</b>
+ </div>
+ <div id=out class=empty>הקלידו צירוף מילים כדי לראות אותו בכל עדי הנוסח זה לצד זה.</div>
+</main>
+<script>
+const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let META=null;
+
+function cellHtml(d, isMs){
+  const lab = '<div class=lab><span class=nm>'+esc(d.label)+'</span>'
+    + (isMs ? '<span class="badge '+(d.by_hand?'b-hand':'b-auto')+'">'
+              + (d.by_hand?'תוקן ביד':'אוטומטי') + '</span>' : '')
+    + (isMs && (d.page||d.alma) ? '<div class=pg>'
+        + (d.page?esc(d.page)+' ':'')
+        + (d.alma?'<a href="/?open='+encodeURIComponent(d.alma)+'" target="_blank" rel="noopener">בקטלוג ↗</a>':'')
+        + '</div>' : '')
+    + '</div>';
+  const body = (d.text && d.text.trim())
+    ? '<div class=txt>' + (d.dh?'<span class=d>'+esc(d.dh)+'</span> ':'') + esc(d.text) + '</div>'
+    : '<div class="txt none">לא אותר</div>';
+  return '<div class="cell'+(d.hit?' hit':'')+'">'+lab+body+'</div>';
+}
+
+function render(data){
+  const out=document.getElementById('out');
+  if(data.error){out.className='empty';out.textContent='שגיאה: '+data.error;return;}
+  if(!data.rows||!data.rows.length){
+    out.className='empty';
+    out.textContent = data.q ? 'לא נמצאו קטעים עבור ' + data.q : 'אין קטעים להצגה.';
+    return;
+  }
+  out.className='';
+  const n = data.total;
+  const found = (n===1 ? 'נמצא קטע אחד' : 'נמצאו ' + n + ' קטעים');
+  const head = data.q
+    ? '<div class=count>' + found + (data.shown<n?(', מוצגים '+data.shown):'')
+      + ' · השורות המודגשות הן אלה שבהן נמצא הצירוף</div>'
+    : '<div class=count>' + n + ' קטעים שתוקנו ביד בכל ארבעת העדים</div>';
+  out.innerHTML = head + data.rows.map(function(r){
+    return '<div class=cmt>'
+      + '<div class=top><span class=verse>בראשית ' + esc(r.verse) + '</span>'
+      + '<span class=dh>' + esc((r.refs[0]&&r.refs[0].dh)||'') + '</span></div>'
+      + '<div class=grp><h2>נוסחי ייחוס</h2>' + r.refs.map(function(d){return cellHtml(d,false);}).join('') + '</div>'
+      + '<div class=grp><h2>כתבי היד</h2>' + r.mss.map(function(d){return cellHtml(d,true);}).join('') + '</div>'
+      + '</div>';
+  }).join('');
+}
+
+async function go(){
+  const q=document.getElementById('q').value.trim();
+  if(!q){document.getElementById('out').className='empty';
+    document.getElementById('out').textContent='הקלידו צירוף מילים כדי לראות אותו בכל עדי הנוסח זה לצד זה.';return;}
+  const r=await fetch('/rashi/search?q='+encodeURIComponent(q));
+  render(await r.json());
+}
+let t;
+document.getElementById('q').addEventListener('input',function(){clearTimeout(t);t=setTimeout(go,260);});
+document.getElementById('clean').onclick=async function(){
+  document.getElementById('q').value='';
+  render(await (await fetch('/rashi/clean')).json());
+};
+document.querySelectorAll('.hint b').forEach(function(b){
+  b.onclick=function(){document.getElementById('q').value=b.dataset.q;go();};
+});
+(async function(){
+  META=await (await fetch('/rashi/meta')).json();
+  document.getElementById('sub').textContent =
+    META.n_comments + ' קטעים · ' + META.witnesses.length + ' כתבי יד · '
+    + META.refs.length + ' נוסחי ייחוס · ' + META.n_hand + ' תאים תוקנו ביד';
+})();
+</script></html>"""
 
 
 # ----------------------------------------------------------- MARC 500 notes
@@ -904,6 +1150,26 @@ class H(BaseHTTPRequestHandler):
                     ensure_ascii=False))
             except Exception as e:
                 return self._s(json.dumps({"found":False,"error":str(e)}))
+        if u.path=="/rashi":
+            return self._s(RASHI_PAGE,"text/html; charset=utf-8")
+        if u.path=="/rashi/meta":
+            try:
+                return self._s(json.dumps(rashi_meta(), ensure_ascii=False))
+            except Exception as e:
+                return self._s(json.dumps({"error":str(e),"witnesses":[],"refs":[],
+                                           "n_comments":0,"n_hand":0}))
+        if u.path=="/rashi/search":
+            try:
+                return self._s(json.dumps(rashi_search(g("q")), ensure_ascii=False))
+            except Exception as e:
+                return self._s(json.dumps({"total":0,"rows":[],"error":str(e)},
+                                          ensure_ascii=False))
+        if u.path=="/rashi/clean":
+            try:
+                return self._s(json.dumps(rashi_all_hand(), ensure_ascii=False))
+            except Exception as e:
+                return self._s(json.dumps({"total":0,"rows":[],"error":str(e)},
+                                          ensure_ascii=False))
         if u.path=="/notes":
             return self._s(NOTES_PAGE,"text/html; charset=utf-8")
         if u.path=="/notes/search":

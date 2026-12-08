@@ -5,3 +5,4 @@
 !*.service
 !data/
 !data/vatican_almas.tsv
+!data/rashi.db
