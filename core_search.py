@@ -424,7 +424,12 @@ stats();run();
 # catalogue data, so it is also where text search is demonstrated. The witnesses
 # are in Vienna, Paris, London and Parma; none of them is in BnFplus or the
 # Vatican viewer.
-RASHI_DB = os.path.join(os.path.dirname(os.path.abspath(DB)), "rashi.db")
+_HERE = os.path.dirname(os.path.abspath(DB))
+# the file travels in the repository under data/, but also works beside the
+# main database if it was put there by hand
+RASHI_DB = next((p for p in (os.path.join(_HERE, "data", "rashi.db"),
+                             os.path.join(_HERE, "rashi.db"))
+                 if os.path.exists(p)), os.path.join(_HERE, "data", "rashi.db"))
 
 _HEB_POINTS = re.compile("[֑-ׇ]")
 _HEB_KEEP = re.compile("[^א-תA-Za-z0-9]+")
