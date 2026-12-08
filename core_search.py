@@ -265,6 +265,14 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  .stat{color:#5A6473;font-size:12px}
  .txtb{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:999px;
    background:#EFEAF6;color:#4B3B78;border:1px solid #DCD2EC;direction:rtl}
+ .viewer{margin:6px 0 12px}
+ .vnav{display:flex;align-items:center;gap:8px;margin-top:6px}
+ .vb{font:inherit;font-size:17px;line-height:1;padding:2px 11px;border-radius:7px;
+   border:1px solid #D9D3C2;background:#fff;color:#26456B;cursor:pointer}
+ .vb:disabled{color:#C3C7CC;cursor:default}
+ .vb:not(:disabled):hover{background:#F3F0E7}
+ #vsl{flex:1;min-width:70px;accent-color:#26456B}
+ .vlab{font-size:11.5px;color:#5A6473;white-space:nowrap}
  .psg{margin:4px 0 10px}
  .p1{border:1px solid #E7E2D6;border-radius:9px;background:#FFFDF7;
    padding:8px 11px;margin-bottom:7px}
@@ -397,9 +405,20 @@ async function openMs(alma){
  document.querySelectorAll('tr.r').forEach(t=>t.classList.toggle('sel',t.dataset.a===alma));
  const d=await (await fetch('/ms?alma='+encodeURIComponent(alma)+'&q='+encodeURIComponent(document.getElementById('q').value||''))).json();
  const kv=(k,v)=>v?`<div class="kv"><b>${k}:</b> ${esc(v)}</div>`:'';
- const pg=(d.pages||[]).filter(function(p){return p.fl;});
- const fl=pg.length?pg[0].fl:((d.images&&d.images[0])?d.images[0].fl:null);
- const imgHtml=fl?`<div class="img"><a href="https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/max/0/default.jpg" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="${IIIF(fl)}" onerror="this.closest('.img').innerHTML='<div class=empty style=padding:20px>image restricted by the NLI — not available for display</div>'"></a></div>`:'';
+ VPG=(d.pages||[]).filter(function(p){return p.fl;});
+ VI=firstRealPage(VPG);
+ const fallbackFl=(d.images&&d.images[0])?d.images[0].fl:null;
+ const imgHtml=VPG.length
+  ? `<div class="viewer">
+      <div class="img" id="vbox"><a id="vlink" target="_blank" rel="noopener"><img id="vimg" loading="lazy" referrerpolicy="no-referrer" onerror="vFailed()"></a><div class="empty" id="vmsg" style="display:none;padding:20px">image restricted by the NLI — not available for display</div></div>
+      <div class="vnav">
+        <button class="vb" id="vprev" title="previous page">‹</button>
+        <input type="range" id="vsl" min="0" max="${VPG.length-1}" step="1">
+        <button class="vb" id="vnext" title="next page">›</button>
+        <span class="vlab" id="vlab"></span>
+      </div>
+     </div>`
+  : (fallbackFl?`<div class="img"><a href="https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fallbackFl}/full/max/0/default.jpg" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="${IIIF(fallbackFl)}" onerror="this.closest('.img').innerHTML='<div class=empty style=padding:20px>image restricted by the NLI — not available for display</div>'"></a></div>`:'');
  const psg=d.passages||[];
  const psgHtml=psg.length?`<div class="k">Transcribed text matching your search (${psg.length})</div>
   <div class="psg">`+psg.map(function(x){
@@ -423,14 +442,60 @@ async function openMs(alma){
   ${kv('Extent',d.extent)}${kv('Dimensions',d.dimensions)}${kv('Material',d.material_notes)}${kv('People',d.persons)}${kv('Provenance',d.provenance)}
   <div class="k">Scans (${d.scans.length})</div>
   ${d.scans.map(s=>`<div class="kv mono">${esc(s.ie)} · ${esc(s.scan_type||'?')} · ${s.image_count||'?'} img</div>`).join('')||'<div class=muted>—</div>'}
-  <div class="k">Pages${pg.length?' ('+pg.length+')':''}</div>
-  ${pg.length?pg.slice(0,12).map(function(p){return '<div class="kv mono">'+esc(p.fl)+' '+esc(p.label||'')+'</div>';}).join('')+(pg.length>12?'<div class="kv muted">and '+(pg.length-12)+' more</div>':''):'<div class=muted>no IIIF manifest</div>'}
+  <div class="k">Pages${VPG.length?' ('+VPG.length+')':''}</div>
+  ${VPG.length?VPG.slice(0,12).map(function(p){return '<div class="kv mono">'+esc(p.fl)+' '+esc(p.label||'')+'</div>';}).join('')+(VPG.length>12?'<div class="kv muted">and '+(VPG.length-12)+' more</div>':''):'<div class=muted>no IIIF manifest</div>'}
   <div class="k">File numbers in the NLI export (first ${d.images.length})</div>
   ${d.images.map(i=>`<div class="kv mono">${esc(i.fl)} ${esc(i.folio_label||'')} ${i.fgp_scan?'· '+esc(i.fgp_scan):''}</div>`).join('')||'<div class=muted>—</div>'}
   <div class="k">Joins (${d.joins.length})</div>
   ${d.joins.map(j=>{const clean=v=>{v=esc(v||'');return /^NULL$/i.test(v)?'':v;};const bits=['join '+esc(j.join_id)];[clean(j.join_type),clean(j.scholar),clean(j.confidence)].forEach(x=>{if(x)bits.push(x);});return `<div class="kv">${bits.join(' · ')}</div>`;}).join('')||'<div class=muted>none</div>'}
   ${d.partners.length?'<div class="k">Join partners ('+d.partners.length+')</div>'+d.partners.map(function(p){var label=esc(p.shelfmark||p.title||('FGP '+(p.inventory||''))||p.alma);var sub=esc(p.library||'')+(p.alma?'  \u00b7  '+esc(p.alma):'')+(p.inventory?'  \u00b7  FGP '+esc(p.inventory):'');var sh=(p.shelfmark||'').replace(/'/g,'');var click=p.alma?('gotoPartner("'+esc(p.alma)+'","'+esc(sh)+'")'):'';return '<div class="partner"'+(p.alma?' onclick=\''+click+'\'':'')+' title="'+(p.alma?'go to this fragment':'not resolvable')+'">'+'<div>'+label+(p.alma?' <span style="color:#0F6E56;font-size:11px">\u21b5 open</span>':'')+'</div>'+'<div class="mono" style="font-size:10.5px">'+sub+'</div></div>';}).join(''):''}`;
+ vMount();
  document.getElementById('detail').scrollTop=0;
+}
+
+// ---- page viewer -----------------------------------------------------------
+// Manifests begin with the binding and blank leaves, so opening on the first
+// canvas shows a cover. Where the labels name folios we start at the first one;
+// where they do not we start at the beginning and let the reader move.
+let VPG=[], VI=0;
+const FOLIO=/^\[?0*\d+ ?[arvb]\]?$/i;
+function firstRealPage(pages){
+  for(let i=0;i<pages.length;i++){
+    const l=(pages[i].label||'').trim();
+    if(FOLIO.test(l)) return i;
+  }
+  return 0;
+}
+function vFailed(){
+  // keep the element: replacing it would break the page controls
+  const i=document.getElementById('vimg'); if(i) i.style.display='none';
+  const m=document.getElementById('vmsg'); if(m) m.style.display='';
+}
+function vRender(){
+  if(!VPG.length) return;
+  const p=VPG[VI], n=VPG.length;
+  const img=document.getElementById('vimg'); if(!img) return;
+  const msg=document.getElementById('vmsg'); if(msg) msg.style.display='none';
+  img.style.display='';
+  img.src=IIIF(p.fl);
+  document.getElementById('vlink').href='https://nli-proxy.avichai-levy.workers.dev/IIIFv21/'+p.fl+'/full/max/0/default.jpg';
+  document.getElementById('vlab').textContent=(p.label?p.label+'  \u00b7  ':'')+(VI+1)+' / '+n;
+  document.getElementById('vsl').value=VI;
+  document.getElementById('vprev').disabled=(VI<=0);
+  document.getElementById('vnext').disabled=(VI>=n-1);
+}
+function vGo(step){
+  if(!VPG.length) return;
+  VI=Math.max(0,Math.min(VPG.length-1,VI+step));
+  vRender();
+}
+function vMount(){
+  if(!VPG.length) return;
+  const prev=document.getElementById('vprev'); if(!prev) return;
+  prev.onclick=function(){vGo(-1);};
+  document.getElementById('vnext').onclick=function(){vGo(1);};
+  document.getElementById('vsl').oninput=function(e){VI=+e.target.value;vRender();};
+  vRender();
 }
 let t;document.getElementById('rows').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(r)openMs(r.dataset.a);});
 ['q','gz','joinonly','ftitle','fshelf','flib','fplace'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{off=0;run();},220);}));
