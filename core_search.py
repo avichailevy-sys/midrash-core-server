@@ -84,8 +84,11 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
     if term:
         like = f"%{term}%"; nt = norm(term)
         parts = ["title LIKE ?", "library LIKE ?", "city LIKE ?", "country LIKE ?",
-                 "genre LIKE ?", "script LIKE ?", "persons LIKE ?"]
-        args += [like, like, like, like, like, like, like]
+                 "genre LIKE ?", "script LIKE ?", "persons LIKE ?",
+                 # ownership history and subject headings: real content that the
+                 # box was not looking at, 70,902 records with provenance alone
+                 "provenance LIKE ?", "subject LIKE ?", "material_notes LIKE ?"]
+        args += [like] * 10
         if nt:                              # only add normalised matches when non-empty
             parts += ["title_norm LIKE ?", "shelfmark_norm LIKE ?"]; args += [f"%{nt}%", f"%{nt}%"]
         if almas:
