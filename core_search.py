@@ -829,16 +829,18 @@ def places_connect():
 
 
 def place_hits(term):
-    """ALMAs whose recorded place of writing matches. Prefix match on the
-    normalised value, so 'german' finds Germany and 'אשכנז' finds אשכנז."""
+    """ALMAs whose recorded place of writing matches, matching anywhere in the
+    value rather than only at the start: the catalogue writes 'Frankfurt am
+    Main (Germany)', so a search for Germany has to reach inside. The table is
+    about 64,000 rows, so scanning it costs nothing."""
     n = norm(term)
     if not n or len(n) < 3:
         return set()
     try:
         con = places_connect(); c = con.cursor()
         rows = c.execute(
-            "SELECT DISTINCT alma FROM places WHERE value_norm >= ? AND value_norm < ? "
-            "LIMIT 20000", (n, n + "￿")).fetchall()
+            "SELECT DISTINCT alma FROM places WHERE value_norm LIKE ? LIMIT 20000",
+            ("%" + n.replace("%", "").replace("_", "") + "%",)).fetchall()
         con.close()
         return {r[0] for r in rows}
     except Exception:

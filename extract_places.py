@@ -44,16 +44,31 @@ WANT = {"260", "264", "751"}
 
 # ISBD leftovers and cataloguers' brackets: "אשכנז :" -> "אשכנז",
 # "[Germany?]" -> "Germany?" ; the uncertainty marker is kept, it is information
-TRIM = re.compile(r"^[\s\[\(]+|[\s\]\),;:./]+$")
+ISBD = re.compile(r"^\s+|[\s,;:./]+$")
 SQUASH = re.compile(r"\s+")
+PAIRS = (("[", "]"), ("(", ")"))
 
 
 def clean(s):
+    """Drop the cataloguer's punctuation without breaking the brackets.
+
+    "[אשכנז] :" becomes "אשכנז", but "Jerusalem (Israel)" stays whole: the
+    country in brackets is part of the name as the catalogue gives it. An
+    earlier version stripped the closing bracket and left "Jerusalem (Israel".
+    """
     s = SQUASH.sub(" ", (s or "").replace(" ", " ")).strip()
     prev = None
-    while s and s != prev:          # strip repeatedly: "[אשכנז] :" needs two passes
+    while s and s != prev:
         prev = s
-        s = TRIM.sub("", s)
+        s = ISBD.sub("", s)
+        for a, b in PAIRS:
+            # a wrapper counts only if it encloses the whole value
+            if len(s) > 1 and s[0] == a and s[-1] == b and s.count(a) == s.count(b) == 1:
+                s = s[1:-1].strip()
+        for a, b in PAIRS:
+            # an opening bracket the punctuation stripping left unclosed
+            if s.count(a) == s.count(b) + 1 and s.rfind(a) > s.rfind(b):
+                s = s + b
     return s
 
 
