@@ -78,6 +78,7 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
         # phrase typed here finds the manuscripts whose transcription carries it
         text_hits = rashi_text_hits(term)
         almas.update(text_hits)
+        almas.update(place_hits(term))      # where it was written
     else:
         text_hits = {}
     where, args = [], []
@@ -93,6 +94,10 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
             parts += ["title_norm LIKE ?", "shelfmark_norm LIKE ?"]; args += [f"%{nt}%", f"%{nt}%"]
         if almas:
             parts.append("alma IN (%s)" % ",".join("?"*len(almas))); args += list(almas)
+        sc = script_in_english(term)        # "Ashkenazi square" -> the Hebrew
+        if sc:
+            parts.append("(" + " AND ".join(["script LIKE ?"]*len(sc)) + ")")
+            args += ["%%%s%%" % w for w in sc]
         where.append("(" + " OR ".join(parts) + ")")
     # per-column filters (ANDed; use normalised cols so Hebrew punctuation/quotes don't block)
     if ftitle.strip():
@@ -245,6 +250,7 @@ def detail(alma, q=""):
         d["pages"] = []
     # passages of transcribed text in Core that match the current search
     d["passages"] = rashi_passages(alma, q)
+    d["written"] = place_written(alma)
     d["joins"] = [dict(r) for r in c.execute("""
         SELECT DISTINCT j.join_id, j.join_type, j.scholar, j.confidence
         FROM join_members jm JOIN joins j ON j.join_id=jm.join_id WHERE jm.alma=?""", (alma,))]
@@ -439,6 +445,7 @@ async function openMs(alma){
   ${psgHtml}
   <div class="k">Where it is</div>
   ${kv('Library',d.library)}${kv('Place',[d.city,d.country].filter(Boolean).join(', '))}${kv('Shelfmark',d.shelfmark)}
+  ${(d.written||[]).length?`<div class="kv"><b>Written in:</b> ${(d.written||[]).map(w=>esc(w.value)).join(' · ')} <span class=muted style="font-size:11px">(from the catalogue)</span></div>`:''}
   <div class="k">Identifiers</div>
   ${kv('ALMA',d.alma)}${kv('FGP number',d.fgp_inventory)}
   ${(d.variants&&d.variants.length>1)?'<div class="k">Also known as</div>'+d.variants.filter(function(v){return v.kind!=='current';}).map(function(v){return '<div class="kv"><b>'+esc(v.value)+'</b> <span class=muted>'+esc(v.kind.replace(/_/g,' '))+(v.owner?' \u00b7 '+esc(v.owner):'')+'</span></div>';}).join(''):''}
@@ -805,6 +812,99 @@ document.querySelectorAll('.hint b').forEach(function(b){
 })();
 </script></html>"""
 
+
+
+# ------------------------------------------------------ where it was written
+# city/country say where a manuscript is HELD. Where it was WRITTEN comes from
+# MARC 260/264/751 and lives in places.db, built by extract_places.py.
+PLACES_DB = next((p for p in (os.path.join(_HERE, "data", "places.db"),
+                              os.path.join(_HERE, "places.db"))
+                  if os.path.exists(p)), os.path.join(_HERE, "data", "places.db"))
+
+
+def places_connect():
+    c = sqlite3.connect("file:%s?mode=ro" % PLACES_DB, uri=True)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def place_hits(term):
+    """ALMAs whose recorded place of writing matches. Prefix match on the
+    normalised value, so 'german' finds Germany and 'אשכנז' finds אשכנז."""
+    n = norm(term)
+    if not n or len(n) < 3:
+        return set()
+    try:
+        con = places_connect(); c = con.cursor()
+        rows = c.execute(
+            "SELECT DISTINCT alma FROM places WHERE value_norm >= ? AND value_norm < ? "
+            "LIMIT 20000", (n, n + "￿")).fetchall()
+        con.close()
+        return {r[0] for r in rows}
+    except Exception:
+        return set()
+
+
+def place_written(alma):
+    """What the catalogue says about where this manuscript was written."""
+    if not alma:
+        return []
+    try:
+        con = places_connect(); c = con.cursor()
+        rows = c.execute("SELECT DISTINCT value, tag FROM places WHERE alma=?",
+                         (alma,)).fetchall()
+        con.close()
+        return [{"value": r[0], "tag": r[1]} for r in rows]
+    except Exception:
+        return []
+
+
+# ------------------------------------------------- script names in English
+# The script is recorded in Hebrew only, which shuts out anyone who does not
+# read it. These are word fragments, not whole values, so "ashkenazi square"
+# becomes two conditions and matches אשכנזית מרובעת whatever the word order.
+SCRIPT_EN = {
+    "ashkenazi": "אשכנזית",
+    "ashkenazic": "אשכנזית",
+    "sephardi": "ספרדית",
+    "sephardic": "ספרדית",
+    "sefardi": "ספרדית",
+    "spanish": "ספרדית",
+    "italian": "איטלקית",
+    "oriental": "מזרחית",
+    "eastern": "מזרחית",
+    "yemenite": "תימנית",
+    "yemeni": "תימנית",
+    "maghrebi": "מערבית",
+    "maghribi": "מערבית",
+    "byzantine": "ביזנטית",
+    "karaite": "קראית",
+    "persian": "פרסית",
+    "square": "מרובעת",
+    "cursive": "רהוטה",
+    "semicursive": "בינונית",
+    "intermediate": "בינונית",
+    "script": None,          # ignored: "ashkenazi script" is the same request
+    "hand": None,
+}
+
+
+def script_in_english(term):
+    """['אשכנזית','מרובעת'] for 'Ashkenazi square', or None if this is not a
+    script name. Every word must be known, so ordinary searches are untouched."""
+    words = re.findall(r"[A-Za-z]+", (term or "").lower().replace("-", ""))
+    if not words or len(words) > 4:
+        return None
+    if re.search(r"[^\sA-Za-z-]", (term or "").strip()):
+        return None                      # mixed with digits or Hebrew: leave it
+    out = []
+    for w in words:
+        if w not in SCRIPT_EN:
+            return None
+        v = SCRIPT_EN[w]
+        if v and v not in out:
+            out.append(v)
+    return out or None
 
 # ----------------------------------------------------------- MARC 500 notes
 NOTES_DB = os.path.join(os.path.dirname(os.path.abspath(DB)), "notes.db")
