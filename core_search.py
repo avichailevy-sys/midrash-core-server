@@ -52,7 +52,8 @@ def migrate():
         except sqlite3.OperationalError: pass
     con.commit(); con.close()
 
-def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="", limit=50):
+def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
+           scope="", limit=50):
     con = connect(); c = con.cursor()
     term = (term or "").strip()
     almas = set()
@@ -79,10 +80,21 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
         text_hits = rashi_text_hits(term)
         almas.update(text_hits)
         almas.update(place_hits(term))      # where it was written
+        if scope == "text":
+            # only the transcribed text: everything else is set aside
+            almas = set(text_hits)
+        elif scope == "cat":
+            almas -= set(text_hits) - place_hits(term)
     else:
         text_hits = {}
     where, args = [], []
-    if term:
+    if term and scope == "text":
+        # nothing but the text: no title, no library, no shelfmark
+        if almas:
+            where.append("alma IN (%s)" % ",".join("?"*len(almas))); args += list(almas)
+        else:
+            where.append("1=0")
+    elif term:
         like = f"%{term}%"; nt = norm(term)
         parts = ["title LIKE ?", "library LIKE ?", "city LIKE ?", "country LIKE ?",
                  "genre LIKE ?", "script LIKE ?", "persons LIKE ?",
@@ -346,6 +358,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  </nav></header>
 <div class="bar">
  <input id="q" placeholder="Search everything, or any ID (ALMA / IE / FL / C-scan / FGP no.)" autocomplete="off">
+ <select id="scope" title="what to search in"><option value="">search everything</option><option value="cat">catalogue only</option><option value="text">transcribed text only</option></select>
  <select id="gz"><option value="">all manuscripts</option><option value="gz">from the Cairo Genizah</option><option value="nogz">not from the Genizah</option></select>
  <label><input type="checkbox" id="joinonly"> in a join</label>
 </div>
@@ -385,6 +398,7 @@ async function stats(){const d=await (await fetch('/stats')).json();
  document.getElementById('stat').textContent=d.total.toLocaleString()+' manuscripts · '+d.genizah.toLocaleString()+' Genizah · '+d.images.toLocaleString()+' images · '+d.joins.toLocaleString()+' joins';}
 function params(){const p=new URLSearchParams();p.set('q',document.getElementById('q').value);
  p.set('gz',document.getElementById('gz').value);p.set('joinonly',document.getElementById('joinonly').checked?'1':'');
+ p.set('scope',document.getElementById('scope').value);
  p.set('ftitle',document.getElementById('ftitle').value);p.set('fshelf',document.getElementById('fshelf').value);
  p.set('flib',document.getElementById('flib').value);p.set('fplace',document.getElementById('fplace').value);
  p.set('offset',off);return p;}
@@ -406,6 +420,7 @@ async function gotoPartner(alma, shelf){
   document.getElementById('q').value = shelf || alma;
   ['ftitle','fshelf','flib','fplace'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('gz').value=''; document.getElementById('joinonly').checked=false;
+  document.getElementById('scope').value='';
   off=0;
   await run();
   await openMs(alma);
@@ -515,7 +530,7 @@ function vMount(){
   vRender();
 }
 let t;document.getElementById('rows').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(r)openMs(r.dataset.a);});
-['q','gz','joinonly','ftitle','fshelf','flib','fplace'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{off=0;run();},220);}));
+['q','gz','scope','joinonly','ftitle','fshelf','flib','fplace'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{off=0;run();},220);}));
 document.getElementById('prev').onclick=()=>{off=Math.max(0,off-50);run();};
 document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
 document.getElementById('joinsBtn').onclick=()=>{const f=document.getElementById('joinsFrame');if(!f.src)f.src=JOINS_URL;document.getElementById('joinsPanel').style.display='flex';};
@@ -1366,7 +1381,7 @@ class H(BaseHTTPRequestHandler):
                "joins":c.execute("SELECT COUNT(*) FROM joins").fetchone()[0]}
             con.close(); return self._s(json.dumps(d))
         if u.path=="/search":
-            return self._s(json.dumps(search(g("q"),g("gz"),g("joinonly")=="1",int(g("offset","0") or 0), g("ftitle"),g("fshelf"),g("flib"),g("fplace")), ensure_ascii=False))
+            return self._s(json.dumps(search(g("q"),g("gz"),g("joinonly")=="1",int(g("offset","0") or 0), g("ftitle"),g("fshelf"),g("flib"),g("fplace"), g("scope")), ensure_ascii=False))
         if u.path=="/ms":
             return self._s(json.dumps(detail(g("alma"), g("q")), ensure_ascii=False))
         if u.path=="/img":
