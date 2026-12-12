@@ -354,6 +354,8 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
   <a href="/vatican/" target="_blank" rel="noopener" title="password required">Vatican viewer<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
   <a href="/geniza/" target="_blank" rel="noopener">GenizaNexus</a>
   <span class="sep"></span>
+  <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core" title="questions, corrections, anything that looks wrong">Feedback</a>
+  <span class="sep"></span>
   <button class="btn" id="joinsBtn" style="color:#26456B">Joins view</button>
  </nav></header>
 <div class="bar">
