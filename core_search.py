@@ -343,6 +343,13 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  .partner{padding:6px 0;border-bottom:1px solid #F0ECE0;font-size:12.5px;cursor:pointer}
  .partner:hover{color:#0F6E56}
  #joinsPanel{display:none;position:fixed;inset:0;background:#fff;z-index:50;flex-direction:column}
+ footer.credits{border-top:1px solid #D2CBB8;background:#fff;
+   padding:20px 22px 26px;margin-top:30px}
+ footer.credits .logos{display:flex;flex-wrap:wrap;align-items:center;
+   gap:16px 30px;margin-bottom:14px}
+ footer.credits .logos img{height:40px;width:auto}
+ footer.credits p{margin:0;font-size:11.5px;line-height:1.55;
+   color:#5A6473;max-width:960px}
 </style></head><body>
 <header><h1>MiDRASH Core</h1><span class="stat" id="stat">…</span>
  <nav class="vw">
@@ -541,7 +548,23 @@ document.getElementById('joinsBack').onclick=()=>{document.getElementById('joins
 stats();run();
 // ?open=<alma> opens one manuscript straight away, so other pages can link in
 (function(){var a=new URLSearchParams(location.search).get('open');if(a)gotoPartner(a,'');})();
-</script></body></html>"""
+</script>
+<footer class="credits">
+ <div class="logos">
+  <img src="/static/logos/erc.png" alt="Funded by the European Union, European Research Council">
+  <img src="/static/logos/ephe.png" alt="Ecole Pratique des Hautes Etudes, PSL">
+  <img src="/static/logos/tau.png" alt="Tel Aviv University">
+  <img src="/static/logos/biu.png" alt="Bar-Ilan University">
+  <img src="/static/logos/haifa.png" alt="University of Haifa">
+  <img src="/static/logos/nli.png" alt="The National Library of Israel">
+  <img src="/static/logos/midrash.png" alt="MiDRASH">
+ </div>
+ <p>MiDRASH Core is part of MiDRASH, Migrations of Textual and Scribal Traditions
+ via Large-Scale Computational Analysis of Medieval Manuscripts in Hebrew Script,
+ funded by the European Union under ERC Synergy grant agreement 101071829.
+ Catalogue records and manuscript images come from the National Library of Israel.</p>
+</footer>
+</body></html>"""
 
 
 # --------------------------------------------------- Rashi synopsis, Lekh Lekha
@@ -553,6 +576,7 @@ stats();run();
 # are in Vienna, Paris, London and Parma; none of them is in BnFplus or the
 # Vatican viewer.
 _HERE = os.path.dirname(os.path.abspath(DB))
+STATIC_DIR = os.path.join(_HERE, "static")
 # the file travels in the repository under data/, but also works beside the
 # main database if it was put there by hand
 RASHI_DB = next((p for p in (os.path.join(_HERE, "data", "rashi.db"),
@@ -1407,6 +1431,29 @@ class H(BaseHTTPRequestHandler):
                 self.end_headers(); self.wfile.write(data)
             except Exception:
                 self.send_response(404); self.end_headers()
+            return
+        if u.path.startswith("/static/"):
+            rel = u.path[len("/static/"):]
+            if not re.match(r"^[A-Za-z0-9_\-/.]+$", rel) or ".." in rel:
+                self.send_response(404); self.end_headers(); return
+            full = os.path.normpath(os.path.join(STATIC_DIR, rel))
+            if not full.startswith(STATIC_DIR + os.sep) or not os.path.isfile(full):
+                self.send_response(404); self.end_headers(); return
+            ctype = {".png": "image/png", ".jpg": "image/jpeg",
+                     ".jpeg": "image/jpeg", ".svg": "image/svg+xml",
+                     ".gif": "image/gif", ".ico": "image/x-icon",
+                     ".webp": "image/webp"}.get(os.path.splitext(full)[1].lower(),
+                                                "application/octet-stream")
+            try:
+                with open(full, "rb") as fh:
+                    data = fh.read()
+            except Exception:
+                self.send_response(404); self.end_headers(); return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers(); self.wfile.write(data)
             return
         if u.path=="/dating":
             return self._s(DATING_PAGE,"text/html; charset=utf-8")
