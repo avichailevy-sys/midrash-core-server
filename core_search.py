@@ -358,7 +358,6 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
 </style></head><body>
 <header><h1>MiDRASH Core</h1><span class="stat" id="stat">…</span>
  <nav class="vw">
-  <a href="/rashi">Rashi, Lekh Lekha</a>
   <a href="/notes">Catalogue notes</a>
   <a href="/dating">Dating lookup</a>
   <span class="sep"></span>
