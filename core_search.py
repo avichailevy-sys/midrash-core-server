@@ -16,6 +16,8 @@ Usage:
 then open http://localhost:8000
 """
 import os, sys, sqlite3, json, re, webbrowser, urllib.request, secrets, datetime, html
+import smtplib, threading
+from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -1412,6 +1414,23 @@ def feedback_key():
         return None
 
 
+MAIL_CONF = os.path.join(_HERE, "data", "mail.json")
+
+
+def mail_config():
+    """Reads data/mail.json. Returns None when it is absent or incomplete,
+    in which case feedback is still stored, just not emailed."""
+    try:
+        with open(MAIL_CONF) as fh:
+            c = json.load(fh)
+        if all(c.get(k) for k in ("host", "user", "password", "to")):
+            c.setdefault("port", 587)
+            return c
+    except Exception:
+        pass
+    return None
+
+
 def feedback_init():
     try:
         os.makedirs(os.path.dirname(FEEDBACK_DB), exist_ok=True)
@@ -1420,6 +1439,11 @@ def feedback_init():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ts TEXT NOT NULL, name TEXT, email TEXT,
             message TEXT NOT NULL, context TEXT, agent TEXT)""")
+        cols = {r[1] for r in con.execute("PRAGMA table_info(feedback)")}
+        if "mailed" not in cols:
+            con.execute("ALTER TABLE feedback ADD COLUMN mailed INTEGER DEFAULT 0")
+        if "mail_error" not in cols:
+            con.execute("ALTER TABLE feedback ADD COLUMN mail_error TEXT")
         con.commit(); con.close()
     except Exception:
         pass
@@ -1427,12 +1451,55 @@ def feedback_init():
 
 def feedback_save(name, email, message, context, agent):
     con = sqlite3.connect(FEEDBACK_DB)
-    con.execute("INSERT INTO feedback(ts,name,email,message,context,agent) "
-                "VALUES(?,?,?,?,?,?)",
-                (datetime.datetime.now().isoformat(timespec="seconds"),
-                 (name or "")[:120], (email or "")[:160], (message or "")[:5000],
-                 (context or "")[:400], (agent or "")[:200]))
+    cur = con.execute("INSERT INTO feedback(ts,name,email,message,context,agent) "
+                      "VALUES(?,?,?,?,?,?)",
+                      (datetime.datetime.now().isoformat(timespec="seconds"),
+                       (name or "")[:120], (email or "")[:160],
+                       (message or "")[:5000], (context or "")[:400],
+                       (agent or "")[:200]))
+    rid = cur.lastrowid
     con.commit(); con.close()
+    return rid
+
+
+def feedback_mark_mail(rid, err):
+    try:
+        con = sqlite3.connect(FEEDBACK_DB)
+        con.execute("UPDATE feedback SET mailed=?, mail_error=? WHERE id=?",
+                    (0 if err else 1, (err or "")[:300], rid))
+        con.commit(); con.close()
+    except Exception:
+        pass
+
+
+def feedback_mail(rid, name, email, message, context):
+    """Sends one notification. Runs on its own thread so a slow or dead mail
+    server never holds up the person who submitted the form."""
+    conf = mail_config()
+    if not conf:
+        feedback_mark_mail(rid, "no mail.json")
+        return
+    try:
+        m = EmailMessage()
+        who = name or "someone"
+        m["Subject"] = "MiDRASH Core feedback from %s" % who
+        m["From"] = conf["user"]
+        m["To"] = conf["to"]
+        if email and "@" in email:
+            m["Reply-To"] = email
+        body = [message, "", "-" * 40,
+                "name:    %s" % (name or "(not given)"),
+                "email:   %s" % (email or "(not given)"),
+                "context: %s" % (context or "(none)"),
+                "", "All messages: /feedback/list on midrash-core.org"]
+        m.set_content("\n".join(body))
+        with smtplib.SMTP(conf["host"], int(conf["port"]), timeout=25) as s:
+            s.starttls()
+            s.login(conf["user"], conf["password"])
+            s.send_message(m)
+        feedback_mark_mail(rid, None)
+    except Exception as e:
+        feedback_mark_mail(rid, "%s: %s" % (type(e).__name__, e))
 
 
 def feedback_all(limit=300):
@@ -1537,10 +1604,12 @@ class H(BaseHTTPRequestHandler):
             return self._s(FEEDBACK_THANKS.replace("__CSS__", FEEDBACK_CSS),
                            "text/html; charset=utf-8")
         try:
-            feedback_save(g("name"), g("email"), msg, g("context"),
-                          self.headers.get("User-Agent", ""))
+            rid = feedback_save(g("name"), g("email"), msg, g("context"),
+                                self.headers.get("User-Agent", ""))
         except Exception:
             self.send_response(500); self.end_headers(); return
+        threading.Thread(target=feedback_mail, daemon=True,
+                         args=(rid, g("name"), g("email"), msg, g("context"))).start()
         return self._s(FEEDBACK_THANKS.replace("__CSS__", FEEDBACK_CSS),
                        "text/html; charset=utf-8")
 
@@ -1598,9 +1667,15 @@ class H(BaseHTTPRequestHandler):
             for r in rows:
                 who = " · ".join(x for x in (r.get("name"), r.get("email")) if x) \
                       or "anonymous"
-                parts.append("<div class=fb><div class=m>%s &middot; %s</div>"
+                if r.get("mailed"):
+                    post = " &middot; emailed"
+                elif r.get("mail_error"):
+                    post = " &middot; not emailed (%s)" % html.escape(r["mail_error"])
+                else:
+                    post = ""
+                parts.append("<div class=fb><div class=m>%s &middot; %s%s</div>"
                              "<div class=t>%s</div>%s</div>" % (
-                                 html.escape(r["ts"] or ""), html.escape(who),
+                                 html.escape(r["ts"] or ""), html.escape(who), post,
                                  html.escape(r["message"] or ""),
                                  ("<div class=c>%s</div>" % html.escape(r["context"]))
                                  if r.get("context") else ""))
