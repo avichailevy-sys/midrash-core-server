@@ -405,7 +405,7 @@ const IIIF=fl=>`https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/ma
 // a page at full size is several megabytes, far too slow to turn pages with
 const VIEW=fl=>`https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/900,/0/default.jpg`;
 async function stats(){const d=await (await fetch('/stats')).json();
- document.getElementById('stat').textContent=d.total.toLocaleString()+' catalogue records · '+d.genizah.toLocaleString()+' Genizah records · '+d.images.toLocaleString()+' images · '+d.joins.toLocaleString()+' joins';}
+ document.getElementById('stat').textContent=d.total.toLocaleString()+' catalogue records · '+d.genizah.toLocaleString()+' Genizah records · '+d.joins.toLocaleString()+' joins';}
 function params(){const p=new URLSearchParams();p.set('q',document.getElementById('q').value);
  p.set('gz',document.getElementById('gz').value);p.set('joinonly',document.getElementById('joinonly').checked?'1':'');
  p.set('scope',document.getElementById('scope').value);
