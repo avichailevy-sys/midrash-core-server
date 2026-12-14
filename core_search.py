@@ -15,7 +15,7 @@ Usage:
     python core_search.py midrash_core.db
 then open http://localhost:8000
 """
-import os, sys, sqlite3, json, re, webbrowser, urllib.request
+import os, sys, sqlite3, json, re, webbrowser, urllib.request, secrets, datetime, html
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -362,7 +362,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
   <a href="/vatican-sefaria/" target="_blank" rel="noopener" title="password required">Vatican vs Sefaria<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
   <a href="/geniza/" target="_blank" rel="noopener">GenizaNexus</a>
   <span class="sep"></span>
-  <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core" title="questions, corrections, anything that looks wrong">Feedback</a>
+  <a href="/feedback" id="fbLink" title="questions, corrections, anything that looks wrong">Feedback</a>
   <span class="sep"></span>
   <button class="btn" id="joinsBtn" style="color:#26456B">Joins view</button>
  </nav></header>
@@ -544,6 +544,9 @@ function vMount(){
 }
 let t;document.getElementById('rows').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(r)openMs(r.dataset.a);});
 ['q','gz','scope','joinonly','ftitle','fshelf','flib','fplace'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{off=0;run();},220);}));
+document.getElementById('fbLink').addEventListener('click',function(){
+ const v=document.getElementById('q').value.trim();
+ this.href='/feedback'+(v?'?ctx='+encodeURIComponent('searched: '+v):'');});
 document.getElementById('prev').onclick=()=>{off=Math.max(0,off-50);run();};
 document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
 document.getElementById('joinsBtn').onclick=()=>{const f=document.getElementById('joinsFrame');if(!f.src)f.src=JOINS_URL;document.getElementById('joinsPanel').style.display='flex';};
@@ -1389,6 +1392,118 @@ f.onsubmit=function(e){
 
 # ------------------------------------------------------------ end of block
 
+FEEDBACK_DB = os.path.join(_HERE, "data", "feedback.db")
+FEEDBACK_KEY_FILE = os.path.join(_HERE, "data", "feedback_key.txt")
+
+
+def feedback_key():
+    """The secret that unlocks /feedback/list. Made once, kept out of git."""
+    try:
+        if os.path.exists(FEEDBACK_KEY_FILE):
+            k = open(FEEDBACK_KEY_FILE).read().strip()
+            if k:
+                return k
+        os.makedirs(os.path.dirname(FEEDBACK_KEY_FILE), exist_ok=True)
+        k = secrets.token_urlsafe(18)
+        with open(FEEDBACK_KEY_FILE, "w") as fh:
+            fh.write(k + "\n")
+        return k
+    except Exception:
+        return None
+
+
+def feedback_init():
+    try:
+        os.makedirs(os.path.dirname(FEEDBACK_DB), exist_ok=True)
+        con = sqlite3.connect(FEEDBACK_DB)
+        con.execute("""CREATE TABLE IF NOT EXISTS feedback(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL, name TEXT, email TEXT,
+            message TEXT NOT NULL, context TEXT, agent TEXT)""")
+        con.commit(); con.close()
+    except Exception:
+        pass
+
+
+def feedback_save(name, email, message, context, agent):
+    con = sqlite3.connect(FEEDBACK_DB)
+    con.execute("INSERT INTO feedback(ts,name,email,message,context,agent) "
+                "VALUES(?,?,?,?,?,?)",
+                (datetime.datetime.now().isoformat(timespec="seconds"),
+                 (name or "")[:120], (email or "")[:160], (message or "")[:5000],
+                 (context or "")[:400], (agent or "")[:200]))
+    con.commit(); con.close()
+
+
+def feedback_all(limit=300):
+    con = sqlite3.connect(FEEDBACK_DB); con.row_factory = sqlite3.Row
+    rows = [dict(r) for r in con.execute(
+        "SELECT * FROM feedback ORDER BY id DESC LIMIT ?", (limit,))]
+    con.close()
+    return rows
+
+
+FEEDBACK_CSS = """
+ body{font-family:system-ui,sans-serif;margin:0;background:#FBFAF6;color:#1F2B3A}
+ header{padding:13px 22px;border-bottom:1px solid #D2CBB8;background:#fff;
+   display:flex;align-items:baseline;gap:14px}
+ h1{font-size:18px;margin:0;font-family:Georgia,serif}
+ header a{color:#26456B;text-decoration:none;font-size:13px}
+ main{max-width:720px;margin:0 auto;padding:26px 22px 60px}
+ p.lead{color:#5A6473;line-height:1.55;margin:0 0 22px}
+ label{display:block;font-size:13px;color:#5A6473;margin:16px 0 5px}
+ input,textarea{width:100%;box-sizing:border-box;font:inherit;padding:9px 11px;
+   border:1px solid #D9D3C2;border-radius:8px;background:#fff;color:#1F2B3A}
+ textarea{min-height:170px;resize:vertical}
+ .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+ button{margin-top:20px;font:inherit;padding:10px 20px;border-radius:8px;
+   border:1px solid #26456B;background:#26456B;color:#fff;cursor:pointer}
+ button:hover{background:#1D3550;border-color:#1D3550}
+ .note{font-size:12px;color:#5A6473;margin-top:18px;line-height:1.5}
+ .ok{border:1px solid #CFE3D6;background:#EFF7F2;border-radius:10px;padding:18px 20px}
+ .fb{border:1px solid #E2DDD0;background:#fff;border-radius:10px;
+   padding:13px 16px;margin-bottom:12px}
+ .fb .m{font-size:11.5px;color:#5A6473;margin-bottom:6px}
+ .fb .t{white-space:pre-wrap;line-height:1.5}
+ .fb .c{font-size:11.5px;color:#5A6473;margin-top:8px;font-family:ui-monospace,monospace}
+"""
+
+FEEDBACK_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>MiDRASH Core — feedback</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>__CSS__</style></head><body>
+<header><h1>MiDRASH Core</h1><a href="/">back to search</a></header>
+<main>
+<p class="lead">Questions, corrections, anything that looks wrong. If you found a
+record that is wrong or a manuscript the system could not find, say which one and
+I will look at it.</p>
+<form method="POST" action="/feedback">
+ <label for="message">Your message</label>
+ <textarea id="message" name="message" required
+   placeholder="What did you search for, and what happened?"></textarea>
+ <label for="name">Your name (optional)</label>
+ <input id="name" name="name" autocomplete="name">
+ <label for="email">Your email, if you would like a reply (optional)</label>
+ <input id="email" name="email" type="email" autocomplete="email">
+ <div class="hp"><label for="website">Leave this empty</label>
+  <input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+ <input type="hidden" name="context" value="__CTX__">
+ <button type="submit">Send</button>
+</form>
+<p class="note">You can also write to
+<a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core">avichaile@tauex.tau.ac.il</a>.</p>
+</main></body></html>"""
+
+FEEDBACK_THANKS = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>MiDRASH Core — thank you</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>__CSS__</style></head><body>
+<header><h1>MiDRASH Core</h1><a href="/">back to search</a></header>
+<main><div class="ok"><p style="margin:0">Thank you, your message has been
+received. If you left an email address I will get back to you.</p></div>
+</main></body></html>"""
+
+
 class H(BaseHTTPRequestHandler):
     def _s(self, body, ctype="application/json"):
         b = body.encode("utf-8"); self.send_response(200)
@@ -1400,6 +1515,35 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache, must-revalidate")
         self.end_headers(); self.wfile.write(b)
     def log_message(self,*a): pass
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        if u.path != "/feedback":
+            self.send_response(404); self.end_headers(); return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n <= 0 or n > 20000:
+            self.send_response(400); self.end_headers(); return
+        try:
+            form = parse_qs(self.rfile.read(n).decode("utf-8", "replace"))
+        except Exception:
+            self.send_response(400); self.end_headers(); return
+        g = lambda k: (form.get(k, [""])[0] or "").strip()
+        msg = g("message")
+        # the honeypot: a field hidden from people, filled in only by bots
+        if g("website") or len(msg) < 3:
+            return self._s(FEEDBACK_THANKS.replace("__CSS__", FEEDBACK_CSS),
+                           "text/html; charset=utf-8")
+        try:
+            feedback_save(g("name"), g("email"), msg, g("context"),
+                          self.headers.get("User-Agent", ""))
+        except Exception:
+            self.send_response(500); self.end_headers(); return
+        return self._s(FEEDBACK_THANKS.replace("__CSS__", FEEDBACK_CSS),
+                       "text/html; charset=utf-8")
+
     def do_GET(self):
         u=urlparse(self.path); qs=parse_qs(u.query); g=lambda k,d="": qs.get(k,[d])[0]
         if u.path=="/": return self._s(PAGE,"text/html; charset=utf-8")
@@ -1435,6 +1579,33 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 self.send_response(404); self.end_headers()
             return
+        if u.path == "/feedback":
+            ctx = html.escape(g("ctx")[:300], quote=True)
+            return self._s(FEEDBACK_PAGE.replace("__CSS__", FEEDBACK_CSS)
+                                        .replace("__CTX__", ctx),
+                           "text/html; charset=utf-8")
+        if u.path == "/feedback/list":
+            key = feedback_key()
+            if not key or g("key") != key:
+                self.send_response(404); self.end_headers(); return
+            rows = feedback_all()
+            parts = ["<!DOCTYPE html><html lang=en><head><meta charset=utf-8>",
+                     "<title>Feedback</title><style>", FEEDBACK_CSS,
+                     "</style></head><body><header><h1>Feedback</h1>",
+                     "<a href='/'>back to search</a></header><main>",
+                     "<p class=lead>%d message%s.</p>" % (len(rows),
+                                                          "" if len(rows) == 1 else "s")]
+            for r in rows:
+                who = " · ".join(x for x in (r.get("name"), r.get("email")) if x) \
+                      or "anonymous"
+                parts.append("<div class=fb><div class=m>%s &middot; %s</div>"
+                             "<div class=t>%s</div>%s</div>" % (
+                                 html.escape(r["ts"] or ""), html.escape(who),
+                                 html.escape(r["message"] or ""),
+                                 ("<div class=c>%s</div>" % html.escape(r["context"]))
+                                 if r.get("context") else ""))
+            parts.append("</main></body></html>")
+            return self._s("".join(parts), "text/html; charset=utf-8")
         if u.path.startswith("/static/"):
             rel = u.path[len("/static/"):]
             if not re.match(r"^[A-Za-z0-9_\-/.]+$", rel) or ".." in rel:
@@ -1515,6 +1686,7 @@ if __name__=="__main__":
     except Exception as e:
         print(f"Can't open '{DB}': {e}"); sys.exit(1)
     migrate()
+    feedback_init()
     url=f"http://localhost:{PORT}"
     print(f"MiDRASH Core search running at {url}   (Ctrl+C to stop)")
     try: webbrowser.open(url)
