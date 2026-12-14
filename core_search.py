@@ -308,6 +308,11 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
    border:1px solid #D9D3C2;background:#fff;white-space:nowrap}
  nav.vw a:hover{background:#F3F0E7;border-color:#C2BAA4}
  nav.vw .sep{width:1px;height:17px;background:#E0DAC9;margin:0 5px}
+ .bar a.fb{margin-left:auto;font-size:12.5px;color:#5A6473;text-decoration:none;
+   border:1px solid #D9D3C2;border-radius:999px;padding:5px 14px;background:#fff;
+   white-space:nowrap}
+ .bar a.fb b{color:#26456B;font-weight:600}
+ .bar a.fb:hover{border-color:#26456B;background:#F3F0E7}
  nav.vw svg.lk{width:9px;height:11px;color:#9AA0A8;flex:none}
  .bar{padding:11px 22px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #ECE7D9;background:#fff}
  input,select{font-size:14px;padding:8px 11px;border:1px solid #D2CBB8;border-radius:8px;background:#fff;color:#1F2B3A}
@@ -362,8 +367,6 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
   <a href="/vatican-sefaria/" target="_blank" rel="noopener" title="password required">Vatican vs Sefaria<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
   <a href="/geniza/" target="_blank" rel="noopener">GenizaNexus</a>
   <span class="sep"></span>
-  <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core" title="questions, corrections, anything that looks wrong">Feedback</a>
-  <span class="sep"></span>
   <button class="btn" id="joinsBtn" style="color:#26456B">Joins view</button>
  </nav></header>
 <div class="bar">
@@ -371,6 +374,8 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  <select id="scope" title="what to search in"><option value="">search everything</option><option value="cat">catalogue only</option><option value="text">transcribed text only</option></select>
  <select id="gz"><option value="">all manuscripts</option><option value="gz">from the Cairo Genizah</option><option value="nogz">not from the Genizah</option></select>
  <label><input type="checkbox" id="joinonly"> in a join</label>
+ <a class="fb" href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback"
+    title="anything that looks wrong, anything you cannot find, anything you would like it to do">Questions? Suggestions? Requests? <b>Send feedback</b></a>
 </div>
 <main>
  <div class="list">
