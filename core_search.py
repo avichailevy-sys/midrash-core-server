@@ -412,7 +412,10 @@ function params(){const p=new URLSearchParams();p.set('q',document.getElementByI
  p.set('ftitle',document.getElementById('ftitle').value);p.set('fshelf',document.getElementById('fshelf').value);
  p.set('flib',document.getElementById('flib').value);p.set('fplace',document.getElementById('fplace').value);
  p.set('offset',off);return p;}
-async function run(){const d=await (await fetch('/search?'+params())).json();total=d.total;
+let runSeq=0;
+async function run(){const my=++runSeq;const d=await (await fetch('/search?'+params())).json();
+ if(my!==runSeq)return;
+ total=d.total;
  const from=d.rows.length?off+1:0,to=off+d.rows.length;
  document.getElementById('count').textContent=d.total.toLocaleString()+' results'+(d.total?`  ·  ${from}–${to}`:'');
  document.getElementById('prev').disabled=off<=0;document.getElementById('next').disabled=to>=d.total;
