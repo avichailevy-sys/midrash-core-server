@@ -308,11 +308,9 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
    border:1px solid #D9D3C2;background:#fff;white-space:nowrap}
  nav.vw a:hover{background:#F3F0E7;border-color:#C2BAA4}
  nav.vw .sep{width:1px;height:17px;background:#E0DAC9;margin:0 5px}
- .bar a.fb{margin-left:auto;font-size:12.5px;color:#5A6473;text-decoration:none;
-   border:1px solid #D9D3C2;border-radius:999px;padding:5px 14px;background:#fff;
-   white-space:nowrap}
- .bar a.fb b{color:#26456B;font-weight:600}
- .bar a.fb:hover{border-color:#26456B;background:#F3F0E7}
+ .newbar{background:#FFF8E1;border-bottom:1px solid #E8DCAE;color:#5A4A1F;
+   font-size:13px;padding:9px 22px;line-height:1.45}
+ .newbar a{color:#26456B;font-weight:600}
  nav.vw svg.lk{width:9px;height:11px;color:#9AA0A8;flex:none}
  .bar{padding:11px 22px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #ECE7D9;background:#fff}
  input,select{font-size:14px;padding:8px 11px;border:1px solid #D2CBB8;border-radius:8px;background:#fff;color:#1F2B3A}
@@ -368,13 +366,14 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
   <span class="sep"></span>
   <button class="btn" id="joinsBtn" style="color:#26456B">Joins view</button>
  </nav></header>
+<div class="newbar">MiDRASH Core is new. If something looks wrong, or you cannot find a
+ manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
+ tell me</a>.</div>
 <div class="bar">
  <input id="q" placeholder="Search everything, or any ID (ALMA / IE / FL / C-scan / FGP no.)" autocomplete="off">
  <select id="scope" title="what to search in"><option value="">search everything</option><option value="cat">catalogue only</option><option value="text">transcribed text only</option></select>
  <select id="gz"><option value="">all manuscripts</option><option value="gz">from the Cairo Genizah</option><option value="nogz">not from the Genizah</option></select>
  <label><input type="checkbox" id="joinonly"> in a join</label>
- <a class="fb" href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback"
-    title="anything that looks wrong, anything you cannot find, anything you would like it to do">Questions? Suggestions? Requests? <b>Send feedback</b></a>
 </div>
 <main>
  <div class="list">
@@ -1394,9 +1393,17 @@ f.onsubmit=function(e){
 # ------------------------------------------------------------ end of block
 
 class H(BaseHTTPRequestHandler):
-    def _s(self, body, ctype="application/json"):
+    def _s(self, body, ctype="application/json", shared=0):
         b = body.encode("utf-8"); self.send_response(200)
         self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
+        if shared:
+            # The page markup is identical for everyone between deploys, so a
+            # shared cache (Cloudflare) may hold it for a short while and absorb
+            # a burst of visitors. Browsers still revalidate on every view, so a
+            # deploy is never more than `shared` seconds from being visible.
+            self.send_header("Cache-Control",
+                             "no-cache, s-maxage=%d, stale-while-revalidate=60" % shared)
+            self.end_headers(); self.wfile.write(b); return
         # Don't let browsers hold on to the pages or the search results. Both are
         # small and the images, which are the heavy part, are fetched separately
         # and still cached. Without this a deployed change can stay invisible for
@@ -1406,7 +1413,7 @@ class H(BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
         u=urlparse(self.path); qs=parse_qs(u.query); g=lambda k,d="": qs.get(k,[d])[0]
-        if u.path=="/": return self._s(PAGE,"text/html; charset=utf-8")
+        if u.path=="/": return self._s(PAGE,"text/html; charset=utf-8",shared=120)
         if u.path=="/stats":
             con=connect();c=con.cursor()
             d={"total":c.execute("SELECT COUNT(*) FROM manuscripts").fetchone()[0],
