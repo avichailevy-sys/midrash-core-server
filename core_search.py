@@ -144,6 +144,19 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
             "SELECT DISTINCT scan_type FROM scans WHERE alma=? AND scan_type IS NOT NULL AND scan_type!=''", (r["alma"],))]
         d["n_text"] = text_hits.get(r["alma"], 0)
         out.append(d)
+    # Which of these already have their IIIF manifest stored. The page opens
+    # the first such result by itself, so the detail panel is never blank, and
+    # restricting it to these means that never sets off a live fetch from NLI.
+    if out:
+        keys = [d["alma"] for d in out]
+        try:
+            ready = {r[0] for r in c.execute(
+                "SELECT alma FROM harvest_log WHERE status='ok' AND alma IN (%s)"
+                % ",".join("?" * len(keys)), keys)}
+        except Exception:
+            ready = set()
+        for d in out:
+            d["ready"] = 1 if d["alma"] in ready else 0
     con.close()
     return {"total": total, "rows": out, "offset": offset, "limit": limit}
 
@@ -466,7 +479,7 @@ async function run(){const my=++runSeq;
  const from=d.rows.length?off+1:0,to=off+d.rows.length;
  document.getElementById('count').textContent=d.total.toLocaleString()+' results'+(d.total?`  ·  ${from}–${to}`:'');
  document.getElementById('prev').disabled=off<=0;document.getElementById('next').disabled=to>=d.total;
- document.getElementById('rows').innerHTML=d.rows.map(x=>`<tr class="r" data-a="${esc(x.alma)}">
+ document.getElementById('rows').innerHTML=d.rows.map(x=>`<tr class="r" data-a="${esc(x.alma)}" data-ready="${x.ready?1:0}">
   <td>${x.is_genizah?'<span class="type gz">Cairo Genizah</span>':''}</td>
   <td><div class="shelf">${esc(x.shelfmark)||'<span class=muted>—</span>'}</div><div class="mono">${esc(x.alma)}</div>${x.n_text?`<div><span class="txtb" title="found in the transcribed text of this manuscript">\u05d8\u05e7\u05e1\u05d8 · ${x.n_text}</span></div>`:''}</td>
   <td class="heb">${esc(x.title)||''}</td>
@@ -474,6 +487,26 @@ async function run(){const my=++runSeq;
   <td>${[x.city,x.country].filter(Boolean).map(esc).join(', ')||'<span class=muted>—</span>'}</td>
   <td>${x.n_scans||0}${(x.scan_types||[]).map(t=>` <span class="tag">${esc(t)}</span>`).join('')}</td>
   <td>${x.n_joins?`<span class="jn">${x.n_joins}</span>`:'<span class=muted>—</span>'}</td></tr>`).join('');
+ autoOpen();
+}
+
+// The detail panel used to sit empty until the reader clicked something, which
+// reads as a broken page. Open the first result whose manifest is already
+// stored, so a manuscript and its image are on screen from the start. Only
+// those, so this never sets off a live manifest fetch from NLI. If the
+// manuscript already on screen is still among the results, it is left alone.
+let shownAlma="";
+function autoOpen(){
+ let still=false;
+ document.querySelectorAll('#rows tr.r').forEach(function(t){
+   if(shownAlma&&t.dataset.a===shownAlma) still=true;});
+ if(still){
+   document.querySelectorAll('tr.r').forEach(function(t){
+     t.classList.toggle('sel',t.dataset.a===shownAlma);});
+   return;
+ }
+ const tr=document.querySelector('#rows tr.r[data-ready="1"]');
+ if(tr) openMs(tr.dataset.a);
 }
 async function gotoPartner(alma, shelf){
   // navigate the left list to this fragment (as if searched), then open + select it
@@ -502,6 +535,7 @@ async function openMs(alma){
    return;
  }
  if(mine!==msSeq) return;
+ shownAlma=alma;
  const kv=(k,v)=>v?`<div class="kv"><b>${k}:</b> ${esc(v)}</div>`:'';
  VPG=(d.pages||[]).filter(function(p){return p.fl;});
  VI=firstRealPage(VPG);
