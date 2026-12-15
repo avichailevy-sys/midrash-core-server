@@ -91,11 +91,23 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
             almas -= set(text_hits) - place_hits(term)
     else:
         text_hits = {}
+        if scope == "text":
+            # no search term, but the reader asked for transcribed text only:
+            # show the manuscripts that have any
+            almas = set(tx_almas())
     where, args = [], []
-    if term and scope == "text":
-        # nothing but the text: no title, no library, no shelfmark
+    if scope == "text":
+        # nothing but the text: no title, no library, no shelfmark. With no
+        # search term this is every manuscript that has any transcription.
         if almas:
-            where.append("alma IN (%s)" % ",".join("?"*len(almas))); args += list(almas)
+            safe = [a for a in almas if a.isdigit()]
+            if len(safe) == len(almas) and len(safe) > 500:
+                # thousands of ids: inline them rather than bind them, so this
+                # cannot hit SQLite's limit on the number of bound parameters
+                where.append("alma IN (%s)" % ",".join(safe))
+            else:
+                where.append("alma IN (%s)" % ",".join("?" * len(almas)))
+                args += list(almas)
         else:
             where.append("1=0")
     elif term:
@@ -931,6 +943,28 @@ def tx_passages(alma, term, cur=None, limit=12):
                     # that actually matched instead of on the cover
                     "ie": ie, "canvas": page})
     return out
+
+
+_TX_ALMAS = None
+
+
+def tx_almas():
+    """Every manuscript that has any transcribed text, read once and kept.
+
+    Used when the reader picks "transcribed text only" with an empty search
+    box: the sensible answer there is the manuscripts that have text at all,
+    not the whole catalogue.
+    """
+    global _TX_ALMAS
+    if _TX_ALMAS is None:
+        try:
+            con = tx_connect()
+            _TX_ALMAS = [r[0] for r in con.execute(
+                "SELECT DISTINCT alma FROM pages WHERE alma!=''")]
+            con.close()
+        except Exception:
+            _TX_ALMAS = []
+    return _TX_ALMAS
 
 
 def tx_meta():
