@@ -75,9 +75,13 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
                     (nt_sh, nt_sh + "\uffff")))
             except Exception:
                 pass
-        # transcribed text held in Core (see the Rashi section below): a Hebrew
-        # phrase typed here finds the manuscripts whose transcription carries it
-        text_hits = rashi_text_hits(term)
+        # transcribed text held in Core (see the sections below): a Hebrew
+        # phrase typed here finds the manuscripts whose transcription carries
+        # it, across both the hand-corrected Rashi cells and the automatic
+        # transcriptions of the NLI set
+        text_hits = dict(rashi_text_hits(term))
+        for _a, _k in tx_text_hits(term).items():
+            text_hits[_a] = text_hits.get(_a, 0) + _k
         almas.update(text_hits)
         almas.update(place_hits(term))      # where it was written
         if scope == "text":
@@ -261,7 +265,7 @@ def detail(alma, q=""):
     except Exception:
         d["pages"] = []
     # passages of transcribed text in Core that match the current search
-    d["passages"] = rashi_passages(alma, q)
+    d["passages"] = rashi_passages(alma, q) + tx_passages(alma, q, c)
     d["written"] = place_written(alma)
     d["joins"] = [dict(r) for r in c.execute("""
         SELECT DISTINCT j.join_id, j.join_type, j.scholar, j.confidence
@@ -718,6 +722,113 @@ def rashi_all_hand(limit=25):
     rows = _rashi_comments(c, order, set())
     con.close()
     return {"q": "", "total": len(order), "shown": len(rows), "rows": rows}
+
+
+# ------------------------------------------ automatic transcriptions, NLI set
+# Kraken output for 120,000 pages: 100 pages from each of 1,200 NLI manuscripts,
+# about 54 million words. Built from the ALTO files by alto_extract.py and
+# indexed by build_tx_fts.py, which normalises Hebrew exactly as rashi_norm
+# does, so one phrase typed in the box searches both corpora the same way.
+#
+# These are machine transcriptions and have not been corrected, so every
+# passage is reported with by_hand=0 and carries the "אוטומטי" badge.
+#
+# The page number in this database is the canvas position in the scanning, so
+# it matches manifest_images.canvas_no and the folio label comes from there.
+TX_DB = next((p for p in (os.path.join(_HERE, "data", "transcriptions.db"),
+                          os.path.join(_HERE, "transcriptions.db"))
+              if os.path.exists(p)), os.path.join(_HERE, "data", "transcriptions.db"))
+
+
+def tx_connect():
+    c = sqlite3.connect("file:%s?mode=ro" % TX_DB, uri=True)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def tx_locate(nphrase, text):
+    """The line of a page holding the phrase, or the two lines it runs across.
+
+    Manuscript lines break mid-phrase constantly, which is why the index is
+    per page. This finds the line only for the handful of pages on screen.
+    """
+    if not (nphrase and text):
+        return None, ""
+    lines = text.split("\n")
+    norms = [rashi_norm(ln) for ln in lines]
+    for i, nl in enumerate(norms):
+        if nphrase in nl:
+            return "line %d of %d" % (i + 1, len(lines)), lines[i]
+    for i in range(len(lines) - 1):
+        if nphrase in (norms[i] + " " + norms[i + 1]).strip():
+            return ("lines %d-%d of %d" % (i + 1, i + 2, len(lines)),
+                    lines[i] + " / " + lines[i + 1])
+    return None, ""
+
+
+def tx_text_hits(term):
+    """{alma: number of matching pages} for a Hebrew phrase. {} if none."""
+    n = rashi_norm(term)
+    if not n or len(n) < 2:
+        return {}
+    try:
+        con = tx_connect(); c = con.cursor()
+        rows = c.execute(
+            "SELECT p.alma, COUNT(*) FROM ftx JOIN pages p ON p.id=ftx.rowid "
+            "WHERE ftx MATCH ? GROUP BY p.alma", ('"%s"' % n,)).fetchall()
+        con.close()
+        return {r[0]: r[1] for r in rows}
+    except Exception:
+        return {}
+
+
+def tx_passages(alma, term, cur=None, limit=12):
+    """The matching pages of one manuscript, shaped like the Rashi passages."""
+    n = rashi_norm(term)
+    if not (alma and n):
+        return []
+    try:
+        con = tx_connect(); c = con.cursor()
+        rows = c.execute(
+            "SELECT p.ie, p.page, p.main, p.margin FROM ftx "
+            "JOIN pages p ON p.id=ftx.rowid "
+            "WHERE ftx MATCH ? AND p.alma=? ORDER BY p.ie, p.page LIMIT ?",
+            ('"%s"' % n, alma, limit)).fetchall()
+        con.close()
+    except Exception:
+        return []
+    labels = {}
+    if cur is not None:
+        try:
+            labels = {(r[0], r[1]): r[2] for r in cur.execute(
+                "SELECT ie, canvas_no, label FROM manifest_images WHERE alma=?",
+                (alma,))}
+        except Exception:
+            labels = {}
+    out = []
+    for ie, page, main, margin in rows:
+        where, snip = tx_locate(n, main)
+        if not where:
+            where, snip = tx_locate(n, margin)
+            if where:
+                where = "margin, " + where
+        out.append({"witness": labels.get((ie, page)) or ("page %d" % page),
+                    "verse": where or "", "page": "", "by_hand": 0,
+                    "dh": "", "text": snip or ""})
+    return out
+
+
+def tx_meta():
+    """Size of the transcription corpus, for the front page. {} if absent."""
+    try:
+        con = tx_connect(); c = con.cursor()
+        n_pages, n_mss, n_words = c.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT alma), COALESCE(SUM(n_words),0) "
+            "FROM pages").fetchone()
+        con.close()
+        return {"pages": n_pages, "manuscripts": n_mss, "words": n_words}
+    except Exception:
+        return {}
 
 
 RASHI_PAGE = """<!doctype html><html lang=he dir=rtl><meta charset=utf-8>
