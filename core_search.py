@@ -327,9 +327,10 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  .count{padding:7px 22px;color:#5A6473;font-size:12px;display:flex;gap:12px;align-items:center}
  /* a search over the transcribed text can take a moment: say so, rather than
     leaving the reader wondering whether their return key did anything */
- .bar{height:2px;overflow:hidden;position:relative;background:transparent}
- .bar.on{background:#EDE7D7}
- .bar.on::after{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;
+ /* not .bar: that name is already the search bar above */
+ .busybar{height:2px;overflow:hidden;position:relative;background:transparent}
+ .busybar.on{background:#EDE7D7}
+ .busybar.on::after{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;
    background:#26456B;animation:barslide 1.1s infinite linear}
  @keyframes barslide{from{transform:translateX(-110%)}to{transform:translateX(440%)}}
  table.busy{opacity:.45}
@@ -397,7 +398,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  <div class="list">
   <div class="count"><span id="count"></span>
     <button class="btn" id="prev">‹ prev</button><button class="btn" id="next">next ›</button></div>
-  <div class="bar" id="bar"></div>
+  <div class="busybar" id="busybar"></div>
   <table><thead>
   <tr><th></th><th>Shelfmark</th><th>Title</th><th>Library</th><th>Place</th><th>Scans</th><th>Joins</th></tr>
   <tr class="filters"><th></th>
@@ -439,7 +440,7 @@ let runSeq=0;
 // search does not flash "searching" at the reader for 80 milliseconds.
 let waitTimer=null;
 function busy(on){
- const b=document.getElementById('bar'); if(b) b.classList.toggle('on',on);
+ const b=document.getElementById('busybar'); if(b) b.classList.toggle('on',on);
  const t=document.querySelector('.list table'); if(t) t.classList.toggle('busy',on);
  clearTimeout(waitTimer);
  if(on){
