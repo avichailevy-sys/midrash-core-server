@@ -325,6 +325,18 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  main{display:grid;grid-template-columns:1fr 400px;align-items:start}
  .list{overflow:auto}
  .count{padding:7px 22px;color:#5A6473;font-size:12px;display:flex;gap:12px;align-items:center}
+ /* a search over the transcribed text can take a moment: say so, rather than
+    leaving the reader wondering whether their return key did anything */
+ .bar{height:2px;overflow:hidden;position:relative;background:transparent}
+ .bar.on{background:#EDE7D7}
+ .bar.on::after{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;
+   background:#26456B;animation:barslide 1.1s infinite linear}
+ @keyframes barslide{from{transform:translateX(-110%)}to{transform:translateX(440%)}}
+ table.busy{opacity:.45}
+ .count .wait{color:#8A6D2B}
+ .busymsg{color:#5A6473;padding:34px 22px;font-size:13px}
+ .busymsg .dots::after{content:"";animation:dots 1.2s steps(4,end) infinite}
+ @keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
  table{width:100%;border-collapse:collapse;font-size:13px}
  th,td{text-align:left;padding:8px 22px;border-bottom:1px solid #ECE7D9;vertical-align:top}
  th{position:sticky;top:0;background:#F3F0E7;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:#5A6473}
@@ -385,6 +397,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  <div class="list">
   <div class="count"><span id="count"></span>
     <button class="btn" id="prev">‹ prev</button><button class="btn" id="next">next ›</button></div>
+  <div class="bar" id="bar"></div>
   <table><thead>
   <tr><th></th><th>Shelfmark</th><th>Title</th><th>Library</th><th>Place</th><th>Scans</th><th>Joins</th></tr>
   <tr class="filters"><th></th>
@@ -422,8 +435,32 @@ function params(){const p=new URLSearchParams();p.set('q',document.getElementByI
  p.set('flib',document.getElementById('flib').value);p.set('fplace',document.getElementById('fplace').value);
  p.set('offset',off);return p;}
 let runSeq=0;
-async function run(){const my=++runSeq;const d=await (await fetch('/search?'+params())).json();
+// The bar appears at once, but the wording only after a moment, so a quick
+// search does not flash "searching" at the reader for 80 milliseconds.
+let waitTimer=null;
+function busy(on){
+ const b=document.getElementById('bar'); if(b) b.classList.toggle('on',on);
+ const t=document.querySelector('.list table'); if(t) t.classList.toggle('busy',on);
+ clearTimeout(waitTimer);
+ if(on){
+   waitTimer=setTimeout(function(){
+     const c=document.getElementById('count');
+     if(c) c.innerHTML='<span class="wait">searching the catalogue and the '
+       + 'transcribed text<span class="dots"></span></span>';
+   },400);
+ }
+}
+async function run(){const my=++runSeq;
+ busy(true);
+ let d;
+ try{ d=await (await fetch('/search?'+params())).json(); }
+ catch(err){
+   if(my===runSeq){busy(false);
+     document.getElementById('count').textContent='the search did not come back. try again.';}
+   return;
+ }
  if(my!==runSeq)return;
+ busy(false);
  total=d.total;
  const from=d.rows.length?off+1:0,to=off+d.rows.length;
  document.getElementById('count').textContent=d.total.toLocaleString()+' results'+(d.total?`  ·  ${from}–${to}`:'');
@@ -449,9 +486,21 @@ async function gotoPartner(alma, shelf){
   const row=document.querySelector('tr.r[data-a="'+alma+'"]');
   if(row) row.scrollIntoView({block:'center'});
 }
+let msSeq=0;
 async function openMs(alma){
+ const mine=++msSeq;
  document.querySelectorAll('tr.r').forEach(t=>t.classList.toggle('sel',t.dataset.a===alma));
- const d=await (await fetch('/ms?alma='+encodeURIComponent(alma)+'&q='+encodeURIComponent(document.getElementById('q').value||''))).json();
+ const det=document.getElementById('detail');
+ // the first view of a manuscript may have to fetch its IIIF manifest
+ det.innerHTML='<div class="busymsg">opening<span class="dots"></span></div>';
+ det.scrollTop=0;
+ let d;
+ try{ d=await (await fetch('/ms?alma='+encodeURIComponent(alma)+'&q='+encodeURIComponent(document.getElementById('q').value||''))).json(); }
+ catch(err){
+   if(mine===msSeq) det.innerHTML='<div class="busymsg">could not open this manuscript. try again.</div>';
+   return;
+ }
+ if(mine!==msSeq) return;
  const kv=(k,v)=>v?`<div class="kv"><b>${k}:</b> ${esc(v)}</div>`:'';
  VPG=(d.pages||[]).filter(function(p){return p.fl;});
  VI=firstRealPage(VPG);
