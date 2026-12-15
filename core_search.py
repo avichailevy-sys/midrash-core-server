@@ -724,9 +724,12 @@ def rashi_all_hand(limit=25):
     return {"q": "", "total": len(order), "shown": len(rows), "rows": rows}
 
 
-# ------------------------------------------ automatic transcriptions, NLI set
-# Kraken output for 120,000 pages: 100 pages from each of 1,200 NLI manuscripts,
-# about 54 million words. Built from the ALTO files by alto_extract.py and
+# --------------------------------------- automatic transcriptions, Ktiv set
+# Kraken output for 120,000 pages: 100 pages from each of 1,200 manuscripts in
+# the Ktiv union catalogue, about 54 million words. The manuscripts themselves
+# are held mostly in Europe (Parma 361, Paris 307, London 209), and were
+# scanned into NLI's Rosetta, which is why they carry ALMA and IE identifiers.
+# Built from the ALTO files by alto_extract.py and
 # indexed by build_tx_fts.py, which normalises Hebrew exactly as rashi_norm
 # does, so one phrase typed in the box searches both corpora the same way.
 #
