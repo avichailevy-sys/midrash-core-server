@@ -304,6 +304,8 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  .p1 .pm{font-size:11px;color:#5A6473;margin-bottom:3px;direction:rtl;text-align:right}
  .p1 .pt{direction:rtl;text-align:right;font-size:14.5px;line-height:1.7}
  .p1 .pt b{color:#26456B}
+ .p1.jump{cursor:pointer}
+ .p1.jump:hover{border-color:#26456B;background:#FFF}
  .bh{color:#1E7A46;background:#E8F3ED;border:1px solid #CFE4D8;border-radius:999px;padding:0 6px}
  .ba{color:#A96A12;background:#F8F1E3;border:1px solid #EADFC6;border-radius:999px;padding:0 6px}
  nav.vw{margin-left:auto;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
@@ -453,6 +455,20 @@ async function openMs(alma){
  const kv=(k,v)=>v?`<div class="kv"><b>${k}:</b> ${esc(v)}</div>`:'';
  VPG=(d.pages||[]).filter(function(p){return p.fl;});
  VI=firstRealPage(VPG);
+ const psg=d.passages||[];
+ // A text hit knows which canvas it sits on, so the viewer opens on that page
+ // rather than on the cover. Rashi passages carry no canvas and are skipped.
+ const pageIndexOf=function(x){
+   if(!x||!x.canvas) return -1;
+   for(let i=0;i<VPG.length;i++){
+     if(VPG[i].canvas_no===x.canvas&&(!x.ie||VPG[i].ie===x.ie)) return i;
+   }
+   return -1;
+ };
+ for(let i=0;i<psg.length;i++){
+   const k=pageIndexOf(psg[i]);
+   if(k>=0){VI=k;break;}
+ }
  const fallbackFl=(d.images&&d.images[0])?d.images[0].fl:null;
  const imgHtml=VPG.length
   ? `<div class="viewer">
@@ -465,10 +481,11 @@ async function openMs(alma){
       </div>
      </div>`
   : (fallbackFl?`<div class="img"><a href="https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fallbackFl}/full/max/0/default.jpg" target="_blank" rel="noopener"><img loading="lazy" referrerpolicy="no-referrer" src="${IIIF(fallbackFl)}" onerror="this.closest('.img').innerHTML='<div class=empty style=padding:20px>image restricted by the NLI — not available for display</div>'"></a></div>`:'');
- const psg=d.passages||[];
  const psgHtml=psg.length?`<div class="k">Transcribed text matching your search (${psg.length})</div>
   <div class="psg">`+psg.map(function(x){
-    return '<div class="p1"><div class="pm">'+esc(x.witness)+' \u00b7 '+esc(x.verse)
+    const k=pageIndexOf(x);
+    return '<div class="p1'+(k>=0?' jump':'')+'"'+(k>=0?' data-vi="'+k+'" title="show this page"':'')
+      +'><div class="pm">'+esc(x.witness)+' \u00b7 '+esc(x.verse)
       +(x.page?' \u00b7 '+esc(x.page):'')
       +' <span class="'+(x.by_hand?'bh':'ba')+'">'+(x.by_hand?'\u05ea\u05d5\u05e7\u05df \u05d1\u05d9\u05d3':'\u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9')+'</span></div>'
       +'<div class="pt heb">'+(x.dh?'<b>'+esc(x.dh)+'</b> ':'')+esc(x.text||'')+'</div></div>';
@@ -497,6 +514,14 @@ async function openMs(alma){
   ${d.joins.map(j=>{const clean=v=>{v=esc(v||'');return /^NULL$/i.test(v)?'':v;};const bits=['join '+esc(j.join_id)];[clean(j.join_type),clean(j.scholar),clean(j.confidence)].forEach(x=>{if(x)bits.push(x);});return `<div class="kv">${bits.join(' · ')}</div>`;}).join('')||'<div class=muted>none</div>'}
   ${d.partners.length?'<div class="k">Join partners ('+d.partners.length+')</div>'+d.partners.map(function(p){var label=esc(p.shelfmark||p.title||('FGP '+(p.inventory||''))||p.alma);var sub=esc(p.library||'')+(p.alma?'  \u00b7  '+esc(p.alma):'')+(p.inventory?'  \u00b7  FGP '+esc(p.inventory):'');var sh=(p.shelfmark||'').replace(/'/g,'');var click=p.alma?('gotoPartner("'+esc(p.alma)+'","'+esc(sh)+'")'):'';return '<div class="partner"'+(p.alma?' onclick=\''+click+'\'':'')+' title="'+(p.alma?'go to this fragment':'not resolvable')+'">'+'<div>'+label+(p.alma?' <span style="color:#0F6E56;font-size:11px">\u21b5 open</span>':'')+'</div>'+'<div class="mono" style="font-size:10.5px">'+sub+'</div></div>';}).join(''):''}`;
  vMount();
+ // clicking a matching passage turns the viewer to that page
+ const pc=document.querySelector('#detail .psg');
+ if(pc) pc.addEventListener('click',function(e){
+   const el=e.target.closest('.p1.jump'); if(!el) return;
+   VI=+el.dataset.vi; vRender();
+   const v=document.querySelector('#detail .viewer');
+   if(v&&v.scrollIntoView) v.scrollIntoView({block:'nearest'});
+ });
  document.getElementById('detail').scrollTop=0;
 }
 
@@ -817,7 +842,10 @@ def tx_passages(alma, term, cur=None, limit=12):
                 where = "margin, " + where
         out.append({"witness": labels.get((ie, page)) or ("page %d" % page),
                     "verse": where or "", "page": "", "by_hand": 0,
-                    "dh": "", "text": snip or ""})
+                    "dh": "", "text": snip or "",
+                    # which canvas this is, so the viewer can open on the page
+                    # that actually matched instead of on the cover
+                    "ie": ie, "canvas": page})
     return out
 
 
