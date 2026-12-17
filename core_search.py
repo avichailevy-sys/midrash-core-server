@@ -732,7 +732,33 @@ function vMount(){
   vRender();
 }
 let t;document.getElementById('rows').addEventListener('click',e=>{const r=e.target.closest('tr.r');if(r)openMs(r.dataset.a);});
-['q','gz','scope','joinonly','ftitle','fshelf','flib','fplace'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{off=0;run();},220);}));
+
+// Search as you type, but only from three characters. The catalogue index
+// works on three-character sequences, so one or two characters fall back to
+// reading every record, which takes seconds and returns tens of thousands of
+// rows that help nobody. Enter still searches whatever is typed, so nothing
+// is forbidden, it just does not happen by itself.
+const MIN_CHARS = 3;
+function tooShort(){
+  const vals = ['q','ftitle','fshelf','flib','fplace']
+        .map(id => document.getElementById(id).value.trim());
+  return vals.some(v => v.length > 0 && v.length < MIN_CHARS);
+}
+function sayTooShort(){
+  const c = document.getElementById('count');
+  if (c) c.innerHTML = '<span class="wait">type at least ' + MIN_CHARS
+      + ' letters, or press Enter to search anyway</span>';
+}
+function typed(force){
+  clearTimeout(t);
+  if (!force && tooShort()) { busy(false); sayTooShort(); return; }
+  t = setTimeout(() => { off = 0; run(); }, force ? 0 : 220);
+}
+['q','gz','scope','joinonly','ftitle','fshelf','flib','fplace'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => typed(false));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); typed(true); } });
+});
 document.getElementById('prev').onclick=()=>{off=Math.max(0,off-50);run();};
 document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
 document.getElementById('joinsBtn').onclick=()=>{const f=document.getElementById('joinsFrame');if(!f.src)f.src=JOINS_URL;document.getElementById('joinsPanel').style.display='flex';};
