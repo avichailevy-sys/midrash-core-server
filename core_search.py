@@ -400,6 +400,8 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
    border:1px solid #D9D3C2;background:#fff;white-space:nowrap}
  nav.vw a:hover{background:#F3F0E7;border-color:#C2BAA4}
  nav.vw .sep{width:1px;height:17px;background:#E0DAC9;margin:0 5px}
+ nav.vw a.proj{color:#26456B;border-color:#C2CBD8;background:#F7F9FC}
+ nav.vw a.proj:hover{background:#EDF2F9;border-color:#A8B6C9}
  .newbar{background:#FFF8E1;border-bottom:1px solid #E8DCAE;color:#5A4A1F;
    font-size:13px;padding:9px 22px;line-height:1.45}
  .newbar a{color:#26456B;font-weight:600}
@@ -465,11 +467,9 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
   <a href="/dating">Dating lookup</a>
   <span class="sep"></span>
   <a href="/bnfplus/" target="_blank" rel="noopener">BnF viewer</a>
-  <a href="/vatican/" target="_blank" rel="noopener" title="password required">Vatican images<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
-  <a href="/vatican-sefaria/" target="_blank" rel="noopener">Vatican vs Sefaria</a>
   <a href="/geniza/" target="_blank" rel="noopener">GenizaNexus</a>
   <span class="sep"></span>
-  <button class="btn" id="joinsBtn" style="color:#26456B">Joins view</button>
+  <a href="/project" class="proj" title="for MiDRASH project members">MiDRASH project<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
  </nav></header>
 <div class="newbar">MiDRASH Core is new. If something looks wrong, or you cannot find a
  manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
@@ -498,14 +498,6 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  </div>
  <div class="detail" id="detail"><div class="empty">Select a result to see its full record and image.</div></div>
 </main>
-<div id="joinsPanel">
-  <div style="padding:9px 18px;border-bottom:1px solid #D2CBB8;display:flex;align-items:center;gap:12px;background:#FBFAF6">
-    <button class="btn" id="joinsBack">‹ Back to search</button>
-    <span style="font-family:Georgia,serif;font-size:15px">Joins view — Genizah join crosswalk</span>
-    <a class="btn" style="margin-left:auto;text-decoration:none;color:#26456B" href="https://avichailevy-sys.github.io/midrash-core/" target="_blank" rel="noopener">Open in new tab ↗</a>
-  </div>
-  <iframe id="joinsFrame" style="flex:1;border:0;width:100%" title="Joins view"></iframe>
-</div>
 <script>
 let off=0, total=0;
 const JOINS_URL="https://avichailevy-sys.github.io/midrash-core/";
@@ -761,8 +753,6 @@ function typed(force){
 });
 document.getElementById('prev').onclick=()=>{off=Math.max(0,off-50);run();};
 document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
-document.getElementById('joinsBtn').onclick=()=>{const f=document.getElementById('joinsFrame');if(!f.src)f.src=JOINS_URL;document.getElementById('joinsPanel').style.display='flex';};
-document.getElementById('joinsBack').onclick=()=>{document.getElementById('joinsPanel').style.display='none';};
 stats();run();
 // ?open=<alma> opens one manuscript straight away, so other pages can link in
 (function(){var a=new URLSearchParams(location.search).get('open');if(a)gotoPartner(a,'');})();
@@ -1769,6 +1759,73 @@ f.onsubmit=function(e){
 
 # ------------------------------------------------------------ end of block
 
+PROJECT_PAGE = """<!doctype html><html lang=en><meta charset=utf-8>
+<title>MiDRASH project — MiDRASH Core</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=robots content="noindex,nofollow">
+<style>
+ body{margin:0;background:#FBFAF6;color:#1C2430;
+   font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+ header{padding:13px 22px;border-bottom:1px solid #D2CBB8;background:#fff;
+   display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+ header h1{margin:0;font-family:Georgia,serif;font-size:19px;font-weight:600}
+ header .tag{font-size:12.5px;color:#5A6473}
+ header a.back{margin-left:auto;color:#26456B;text-decoration:none;font-size:13px}
+ header a.back:hover{text-decoration:underline}
+ main{max-width:860px;margin:0 auto;padding:26px 22px 50px}
+ h2{font-family:Georgia,serif;font-size:15px;font-weight:600;margin:30px 0 4px}
+ h2:first-of-type{margin-top:6px}
+ p.note{margin:0 0 14px;font-size:13px;color:#5A6473}
+ .grid{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+ .tile{display:block;width:205px;padding:12px 14px;border:1px solid #D2CBB8;
+   border-radius:9px;background:#fff;text-decoration:none;color:inherit}
+ .tile:hover{background:#F3F0E7;border-color:#C2BAA4}
+ .tile b{display:block;font-size:13.5px;font-weight:600;margin-bottom:2px}
+ .tile span{font-size:12px;color:#5A6473;line-height:1.45}
+ .tile.soon{background:#F4F3EF;border-style:dashed;border-color:#DCD7C8;
+   color:#9AA0A8;cursor:default}
+ .tile.soon b{color:#8A9099}
+ .tile.soon span{color:#A6ACB4}
+</style>
+<header>
+ <h1>MiDRASH project</h1>
+ <span class="tag">internal area of MiDRASH Core</span>
+ <a class="back" href="/">&lsaquo; Back to search</a>
+</header>
+<main>
+
+<h2>Tools</h2>
+<p class="note">Internal tools, not part of the public site.</p>
+<div class="grid">
+ <a class="tile" href="/vatican/" target="_blank" rel="noopener">
+   <b>Vatican images</b><span>Page images of the Vatican manuscripts.</span></a>
+ <a class="tile" href="/vatican-sefaria/" target="_blank" rel="noopener">
+   <b>Vatican vs Sefaria</b><span>Compares the automatic transcriptions against Sefaria.</span></a>
+ <a class="tile" href="https://avichailevy-sys.github.io/midrash-core/" target="_blank" rel="noopener">
+   <b>Joins view</b><span>Genizah join crosswalk.</span></a>
+ <div class="tile soon"><b>More tools</b>
+   <span>Being collected from the team after the Dead Sea meeting.</span></div>
+</div>
+
+<h2>Datasets</h2>
+<p class="note">What exists, where it is, and who to ask about it.</p>
+<div class="grid">
+ <div class="tile soon"><b>Dataset index</b>
+   <span>Not built yet. Waiting on the list from the team.</span></div>
+</div>
+
+<h2>What is where on the HPC</h2>
+<p class="note">A map of the transcriptions, images and exports held on the cluster.</p>
+<div class="grid">
+ <div class="tile soon"><b>HPC map</b>
+   <span>Not built yet. Waiting on the list from the team.</span></div>
+</div>
+
+</main>
+</html>
+"""
+
+
 class H(BaseHTTPRequestHandler):
     def _s(self, body, ctype="application/json", shared=0):
         b = body.encode("utf-8"); self.send_response(200)
@@ -1846,6 +1903,8 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers(); self.wfile.write(data)
             return
+        if u.path=="/project" or u.path=="/project/":
+            return self._s(PROJECT_PAGE,"text/html; charset=utf-8")
         if u.path=="/dating":
             return self._s(DATING_PAGE,"text/html; charset=utf-8")
         if u.path=="/dating/lookup":
