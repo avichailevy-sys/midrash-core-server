@@ -58,13 +58,33 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
     term = (term or "").strip()
     almas = set()
     if term:
-        for sql in ("SELECT alma FROM manuscripts WHERE alma=?",
-                    "SELECT alma FROM manuscripts WHERE fgp_inventory=?",
-                    "SELECT alma FROM join_members WHERE inventory=?",
-                    "SELECT alma FROM images WHERE fl=? COLLATE NOCASE",
-                    "SELECT alma FROM images WHERE fgp_scan=? COLLATE NOCASE",
-                    "SELECT alma FROM scans WHERE ie=? COLLATE NOCASE"):
-            almas.update(r[0] for r in c.execute(sql, (term,)))
+        # An identifier can reach us in any of the series the NLI uses, so
+        # look in all of them. `images` holds only ONE representative FL per
+        # scanning; every servable FL is in `manifest_images` and the internal
+        # series is in `nli_numbers`. Without those last two, most FL numbers
+        # found nothing at all, which is the one thing Core exists to do.
+        #
+        # No COLLATE NOCASE: these columns are indexed with the default
+        # collation, so NOCASE would stop SQLite using the index and scan 27
+        # million rows on every keystroke. Identifiers are upper case, so
+        # trying the term as typed and upper-cased covers how people type it.
+        forms = {term, term.upper()}
+        for sql in ("SELECT alma   FROM manuscripts     WHERE alma=?",
+                    "SELECT alma   FROM manuscripts     WHERE fgp_inventory=?",
+                    "SELECT alma   FROM join_members    WHERE inventory=?",
+                    "SELECT alma   FROM images          WHERE fl=?",
+                    "SELECT alma   FROM images          WHERE fgp_scan=?",
+                    "SELECT alma   FROM scans           WHERE ie=?",
+                    "SELECT alma   FROM manifest_images WHERE fl=?",
+                    "SELECT alma   FROM manifest_images WHERE ie=?",
+                    "SELECT mms_id FROM nli_numbers     WHERE fl_name=?",
+                    "SELECT mms_id FROM nli_numbers     WHERE ie=?",
+                    "SELECT mms_id FROM nli_numbers     WHERE inventory_id=?"):
+            for form in forms:
+                try:
+                    almas.update(r[0] for r in c.execute(sql, (form,)) if r[0])
+                except Exception:
+                    break
         # former / alternative / cancelled shelfmarks, from MARC 942
         nt_sh = norm(term)
         if nt_sh and 2 <= len(nt_sh) <= 40:
