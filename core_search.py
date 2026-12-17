@@ -69,6 +69,7 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
         # million rows on every keystroke. Identifiers are upper case, so
         # trying the term as typed and upper-cased covers how people type it.
         forms = {term, term.upper()}
+        id_hits = set()
         for sql in ("SELECT alma   FROM manuscripts     WHERE alma=?",
                     "SELECT alma   FROM manuscripts     WHERE fgp_inventory=?",
                     "SELECT alma   FROM join_members    WHERE inventory=?",
@@ -82,9 +83,10 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
                     "SELECT mms_id FROM nli_numbers     WHERE inventory_id=?"):
             for form in forms:
                 try:
-                    almas.update(r[0] for r in c.execute(sql, (form,)) if r[0])
+                    id_hits.update(r[0] for r in c.execute(sql, (form,)) if r[0])
                 except Exception:
                     break
+        almas.update(id_hits)
         # former / alternative / cancelled shelfmarks, from MARC 942
         nt_sh = norm(term)
         if nt_sh and 2 <= len(nt_sh) <= 40:
@@ -130,6 +132,13 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
                 args += list(almas)
         else:
             where.append("1=0")
+    elif term and id_hits and IDENT_RE.match(term):
+        # An exact identifier already told us the manuscript. Scanning the
+        # title, library, place and note of all 576,398 records for a string
+        # like FL69514005 costs most of a second and can only ever find the
+        # same record, so don't.
+        where.append("alma IN (%s)" % ",".join("?" * len(id_hits)))
+        args += list(id_hits)
     elif term:
         like = f"%{term}%"; nt = norm(term)
         parts = ["title LIKE ?", "library LIKE ?", "city LIKE ?", "country LIKE ?",
@@ -734,6 +743,8 @@ RASHI_DB = next((p for p in (os.path.join(_HERE, "data", "rashi.db"),
                              os.path.join(_HERE, "rashi.db"))
                  if os.path.exists(p)), os.path.join(_HERE, "data", "rashi.db"))
 
+# ALMA (18 digits), IE123..., FL123..., or a bare inventory number
+IDENT_RE = re.compile(r"^(?:IE|FL)?\d{5,}$", re.I)
 _HEB_POINTS = re.compile("[֑-ׇ]")
 _HEB_KEEP = re.compile("[^א-תA-Za-z0-9]+")
 _HEB_FINALS = str.maketrans("ךםןףץ",
