@@ -1797,9 +1797,9 @@ PROJECT_PAGE = """<!doctype html><html lang=en><meta charset=utf-8>
 <h2>Tools</h2>
 <p class="note">Internal tools, not part of the public site.</p>
 <div class="grid">
- <a class="tile" href="/vatican/" target="_blank" rel="noopener">
+ <a class="tile" href="/project/vatican/" target="_blank" rel="noopener">
    <b>Vatican images</b><span>Page images of the Vatican manuscripts.</span></a>
- <a class="tile" href="/vatican-sefaria/" target="_blank" rel="noopener">
+ <a class="tile" href="/project/vatican-sefaria/" target="_blank" rel="noopener">
    <b>Vatican vs Sefaria</b><span>Compares the automatic transcriptions against Sefaria.</span></a>
  <a class="tile" href="https://avichailevy-sys.github.io/midrash-core/" target="_blank" rel="noopener">
    <b>Joins view</b><span>Genizah join crosswalk.</span></a>
