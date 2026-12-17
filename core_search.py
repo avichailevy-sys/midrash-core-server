@@ -141,14 +141,24 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
         args += list(id_hits)
     elif term:
         like = f"%{term}%"; nt = norm(term)
-        parts = ["title LIKE ?", "library LIKE ?", "city LIKE ?", "country LIKE ?",
-                 "genre LIKE ?", "script LIKE ?", "persons LIKE ?",
-                 # ownership history and subject headings: real content that the
-                 # box was not looking at, 70,902 records with provenance alone
-                 "provenance LIKE ?", "subject LIKE ?", "material_notes LIKE ?"]
-        args += [like] * 10
-        if nt:                              # only add normalised matches when non-empty
-            parts += ["title_norm LIKE ?", "shelfmark_norm LIKE ?"]; args += [f"%{nt}%", f"%{nt}%"]
+        parts = []
+        # The trigram index covers the same columns and matches substrings the
+        # same way LIKE does, but without reading all 576,398 records twice.
+        # Trigram cannot answer a query shorter than 3 characters, so those
+        # still scan.
+        if cat_fts_ready(c) and len(term) >= 3:
+            cl, arg = fts_clause(term); parts.append(cl); args.append(arg)
+            if nt and nt != term and len(nt) >= 3:
+                cl, arg = fts_clause(nt); parts.append(cl); args.append(arg)
+        else:
+            parts += ["title LIKE ?", "library LIKE ?", "city LIKE ?", "country LIKE ?",
+                      "genre LIKE ?", "script LIKE ?", "persons LIKE ?",
+                      # ownership history and subject headings: real content that
+                      # the box was not looking at, 70,902 with provenance alone
+                      "provenance LIKE ?", "subject LIKE ?", "material_notes LIKE ?"]
+            args += [like] * 10
+            if nt:                          # only add normalised matches when non-empty
+                parts += ["title_norm LIKE ?", "shelfmark_norm LIKE ?"]; args += [f"%{nt}%", f"%{nt}%"]
         if almas:
             parts.append("alma IN (%s)" % ",".join("?"*len(almas))); args += list(almas)
         sc = script_in_english(term)        # "Ashkenazi square" -> the Hebrew
@@ -156,19 +166,41 @@ def search(term, gz, joinonly, offset, ftitle="", fshelf="", flib="", fplace="",
             parts.append("(" + " AND ".join(["script LIKE ?"]*len(sc)) + ")")
             args += ["%%%s%%" % w for w in sc]
         where.append("(" + " OR ".join(parts) + ")")
-    # per-column filters (ANDed; use normalised cols so Hebrew punctuation/quotes don't block)
-    if ftitle.strip():
-        nt = norm(ftitle)
-        if nt: where.append("(title LIKE ? OR title_norm LIKE ?)"); args += [f"%{ftitle}%", f"%{nt}%"]
-        else:  where.append("title LIKE ?"); args.append(f"%{ftitle}%")
-    if fshelf.strip():
-        ns = norm(fshelf)
-        if ns: where.append("shelfmark_norm LIKE ?"); args.append(f"%{ns}%")
-        else:  where.append("shelfmark LIKE ?"); args.append(f"%{fshelf}%")
-    if flib.strip():
-        where.append("library LIKE ?"); args.append(f"%{flib}%")
-    if fplace.strip():
-        where.append("(city LIKE ? OR country LIKE ?)"); args += [f"%{fplace}%", f"%{fplace}%"]
+    # Per-column filters, ANDed. Each has its own column in the trigram index,
+    # so a filter on its own is a lookup rather than a scan of the whole table.
+    # Normalised columns are indexed beside their plain ones, so Hebrew
+    # punctuation and quote marks do not block a match.
+    fast = cat_fts_ready(c)
+
+    def column_filter(value, fts_col, like_sql, like_args, normalise=True):
+        v = value.strip()
+        if not v:
+            return
+        nv = norm(v) if normalise else ""
+        if fast and max(len(v), len(nv)) >= 3:
+            inner = []
+            for text in ([v] if not nv or nv == v else [v, nv]):
+                if len(text) >= 3:
+                    cl, arg = fts_clause(text, fts_col)
+                    inner.append(cl); args.append(arg)
+            if inner:
+                where.append("(" + " OR ".join(inner) + ")")
+                return
+        where.append(like_sql(nv))
+        args.extend(like_args(v, nv))
+
+    column_filter(ftitle, "title",
+                  lambda nv: "(title LIKE ? OR title_norm LIKE ?)" if nv else "title LIKE ?",
+                  lambda v, nv: [f"%{v}%", f"%{nv}%"] if nv else [f"%{v}%"])
+    column_filter(fshelf, "shelf",
+                  lambda nv: "shelfmark_norm LIKE ?" if nv else "shelfmark LIKE ?",
+                  lambda v, nv: [f"%{nv}%"] if nv else [f"%{v}%"])
+    column_filter(flib, "library",
+                  lambda nv: "library LIKE ?",
+                  lambda v, nv: [f"%{v}%"], normalise=False)
+    column_filter(fplace, "place",
+                  lambda nv: "(city LIKE ? OR country LIKE ?)",
+                  lambda v, nv: [f"%{v}%", f"%{v}%"], normalise=False)
     if gz == "gz":   where.append("is_genizah=1")
     elif gz == "nogz": where.append("(is_genizah IS NULL OR is_genizah=0)")
     if joinonly: where.append("n_joins>0")
@@ -745,6 +777,34 @@ RASHI_DB = next((p for p in (os.path.join(_HERE, "data", "rashi.db"),
 
 # ALMA (18 digits), IE123..., FL123..., or a bare inventory number
 IDENT_RE = re.compile(r"^(?:IE|FL)?\d{5,}$", re.I)
+_CAT_FTS = None
+
+
+def cat_fts_ready(c):
+    """Whether the catalogue has its trigram index yet.
+
+    Built by build_cat_fts.py. Until it exists the old LIKE scan is used,
+    so this code is safe to deploy before the index is built.
+    """
+    global _CAT_FTS
+    if _CAT_FTS is None:
+        try:
+            _CAT_FTS = bool(c.execute("SELECT 1 FROM sqlite_master WHERE "
+                                      "type='table' AND name='cat_fts'").fetchone())
+        except Exception:
+            _CAT_FTS = False
+    return _CAT_FTS
+
+
+def fts_phrase(text, column=""):
+    """An FTS5 phrase query, optionally limited to one indexed column."""
+    q = '"%s"' % text.replace('"', '""')
+    return ("%s: %s" % (column, q)) if column else q
+
+
+def fts_clause(text, column=""):
+    return ("rowid IN (SELECT rowid FROM cat_fts WHERE cat_fts MATCH ?)",
+            fts_phrase(text, column))
 _HEB_POINTS = re.compile("[֑-ׇ]")
 _HEB_KEEP = re.compile("[^א-תA-Za-z0-9]+")
 _HEB_FINALS = str.maketrans("ךםןףץ",
