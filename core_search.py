@@ -382,15 +382,31 @@ def example_card():
                         "SELECT fl FROM images WHERE alma=? AND fl!=''", (alma,))
                     card["fl_servable"] = one(
                         "SELECT fl FROM manifest_images WHERE alma=? AND fl!=''", (alma,))
-                    # a page to show. Not the first: that is nearly always the
-                    # binding or a colour card. Tenth if there is one, else the
-                    # first rather than nothing.
-                    card["fl_image"] = (
-                        one("SELECT fl FROM manifest_images WHERE alma=? AND fl!='' "
-                            "ORDER BY canvas_no LIMIT 1 OFFSET 9", (alma,))
-                        or one("SELECT fl FROM manifest_images WHERE alma=? AND fl!='' "
-                               "LIMIT 1 OFFSET 9", (alma,))
-                        or card["fl_servable"])
+                    # a page to show. Not the first, which is nearly always the
+                    # binding or a colour card, and not a fixed offset either,
+                    # because a manuscript with several scannings would land on
+                    # the cover of the second. Take the middle of one scanning.
+                    img = ""
+                    try:
+                        ie = one("SELECT ie FROM manifest_images WHERE alma=? "
+                                 "AND fl!='' AND ie!='' LIMIT 1", (alma,))
+                        if ie:
+                            n_im = c.execute(
+                                "SELECT COUNT(*) FROM manifest_images "
+                                "WHERE alma=? AND ie=? AND fl!=''", (alma, ie)).fetchone()[0]
+                            img = one("SELECT fl FROM manifest_images WHERE alma=? "
+                                      "AND ie=? AND fl!='' ORDER BY canvas_no LIMIT 1 OFFSET ?",
+                                      (alma, ie, max(0, n_im // 2)))
+                        if not img:
+                            n_im = c.execute(
+                                "SELECT COUNT(*) FROM manifest_images "
+                                "WHERE alma=? AND fl!=''", (alma,)).fetchone()[0]
+                            img = one("SELECT fl FROM manifest_images WHERE alma=? "
+                                      "AND fl!='' ORDER BY canvas_no LIMIT 1 OFFSET ?",
+                                      (alma, max(0, n_im // 2)))
+                    except Exception:
+                        img = ""
+                    card["fl_image"] = img or card["fl_servable"]
         finally:
             con.close()
     except Exception:
@@ -941,7 +957,13 @@ async function example(){
  const rows=[];
  const add=(k,v,plain)=>{ if(v) rows.push(
    `<div class="exrow"><div class="k">${esc(k)}</div><div class="v${plain?' plain':''}">${esc(v)}</div></div>`); };
- (d.former||[]).forEach(f=>add(f.kind||'also catalogued as',f.value,true));
+ // the kind column holds the MARC 942 indicator as a machine word
+ const KIND={current:'current shelfmark',duplicate_elsewhere:'duplicate copy elsewhere',
+   catalogue_number:'catalogue number',alternative:'alternative number in use',
+   former_collection:'former shelfmark',cancelled:'cancelled old number',
+   copyist:'copied by hand'};
+ const kindLabel=k=>KIND[k]||String(k||'also catalogued as').replace(/_/g,' ');
+ (d.former||[]).forEach(f=>add(kindLabel(f.kind),f.value,true));
  add('ALMA, the catalogue record',d.alma);
  add('IE, the Rosetta scanning',d.ie);
  add('FL, internal image number',d.fl_internal);
