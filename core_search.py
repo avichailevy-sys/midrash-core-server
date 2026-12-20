@@ -333,6 +333,63 @@ def manifest_pages(alma, c):
              "label": r[3], "fl": r[4]} for r in fetched]
 
 
+# One manuscript shown on the opening page, with every identifier it carries.
+# A search box alone reads as another search engine; seeing one record with its
+# current shelfmark, its former shelfmark, its ALMA, its Rosetta IE and its two
+# FL series says in two seconds what Core actually is. Read from the live
+# database rather than written into the page, so it can never go stale, and
+# built once then kept. Every step is guarded: if anything is missing the page
+# simply leaves the block out.
+EXAMPLE_SHELFMARK = "Ms. BR 87"   # a former shelfmark, MARC 942 indicator 5
+_EXAMPLE = None
+
+def example_card():
+    global _EXAMPLE
+    if _EXAMPLE is not None:
+        return _EXAMPLE
+    card = {}
+    try:
+        con = connect(); c = con.cursor()
+        try:
+            alma = None
+            n = norm(EXAMPLE_SHELFMARK)
+            r = c.execute("SELECT alma FROM shelfmarks WHERE value_norm=? LIMIT 1",
+                          (n,)).fetchone()
+            if r:
+                alma = r[0]
+            if alma:
+                m = c.execute("SELECT alma,shelfmark,library,city,country,n_scans "
+                              "FROM manuscripts WHERE alma=?", (alma,)).fetchone()
+                if m:
+                    card = {"alma": m["alma"], "shelfmark": m["shelfmark"],
+                            "library": m["library"], "city": m["city"],
+                            "country": m["country"], "n_scans": m["n_scans"] or 0}
+                    def one(sql, args):
+                        try:
+                            r = c.execute(sql, args).fetchone()
+                            return r[0] if r and r[0] else ""
+                        except Exception:
+                            return ""
+                    card["former"] = [
+                        {"kind": v["kind"], "value": v["value"]}
+                        for v in c.execute(
+                            "SELECT kind,value FROM shelfmarks WHERE alma=? "
+                            "AND value_norm!=? ORDER BY ind LIMIT 3",
+                            (alma, norm(m["shelfmark"] or "")))]
+                    card["ie"] = (one("SELECT ie FROM scans WHERE alma=? AND ie!=''", (alma,))
+                                  or one("SELECT ie FROM manifest_images WHERE alma=? AND ie!=''", (alma,)))
+                    card["fl_internal"] = one(
+                        "SELECT fl FROM images WHERE alma=? AND fl!=''", (alma,))
+                    card["fl_servable"] = one(
+                        "SELECT fl FROM manifest_images WHERE alma=? AND fl!=''", (alma,))
+        finally:
+            con.close()
+    except Exception:
+        card = {}
+    _EXAMPLE = card
+    return _EXAMPLE
+
+
 def detail(alma, q=""):
     con = connect(); c = con.cursor()
     m = c.execute("SELECT * FROM manuscripts WHERE alma=?", (alma,)).fetchone()
@@ -443,6 +500,20 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  .try button:hover{background:#F3F0E7;border-color:#C2BAA4}
  .try button .w{color:#7E858E;font-size:14px;margin-inline-start:9px}
  .scopeline{margin-top:30px;font-size:14.5px;color:#737B88;line-height:1.6}
+ #example{margin-top:38px;text-align:start}
+ .exlab{font-size:14px;color:#737B88;text-align:center;margin-bottom:11px}
+ .excard{border:1px solid #D2CBB8;border-radius:12px;background:#fff;
+   padding:18px 20px}
+ .excard .exhead{font-size:19px;font-weight:600;margin-bottom:2px}
+ .excard .exwhere{font-size:14.5px;color:#5A6473;margin-bottom:14px}
+ .exrow{display:flex;gap:14px;padding:7px 0;border-top:1px solid #F0ECE0;
+   font-size:15px;align-items:baseline;flex-wrap:wrap}
+ .exrow .k{flex:0 0 160px;color:#737B88;font-size:14px}
+ .exrow .v{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;
+   color:#1F2B3A;word-break:break-all}
+ .exrow .v.plain{font-family:inherit}
+ .exfoot{font-size:14.5px;color:#5A6473;text-align:center;margin-top:11px}
+ @media (max-width:560px){ .exrow .k{flex:0 0 100%} }
  @media (max-width:640px){
    #introTop{padding:34px 18px 20px}
    #introTop h2{font-size:28px}
@@ -512,11 +583,12 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
  tell me</a>.</div>
 <div id="introTop">
- <h2>One search across the whole catalogue of Hebrew manuscripts</h2>
- <p>MiDRASH Core is a single search over the National Library of Israel's whole
- Ktiv catalogue of manuscripts in Hebrew script, held in libraries worldwide.
- Search a shelfmark, a title, a place, a catalogue or digitisation number, or
- the text itself.</p>
+ <h2>An index of every Hebrew manuscript, under every number it goes by</h2>
+ <p>MiDRASH Core holds one entry for each manuscript in the National Library of
+ Israel's Ktiv catalogue, from libraries worldwide. An entry gathers the full
+ catalogue record, what the manuscript is called now and what it was called
+ before, the numbers its scans and images carry, and its text where there is
+ any. Start from any one of them.</p>
 </div>
 <div class="bar">
  <input id="q" placeholder="Search everything, or any ID (ALMA / IE / FL / C-scan / FGP no.)" autocomplete="off">
@@ -532,6 +604,11 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
    <button type="button" data-try="990001981090205171">990001981090205171<span class="w">an ALMA number</span></button>
    <button type="button" data-try="&#1489;&#1512;&#1493;&#1498; &#1488;&#1514;&#1492; &#1500;&#1497;&#1492;&#1493;&#1492;">&#1489;&#1512;&#1493;&#1498; &#1488;&#1514;&#1492; &#1500;&#1497;&#1492;&#1493;&#1492;<span class="w">in the transcribed text</span></button>
   </div>
+ </div>
+ <div id="example" hidden>
+  <div class="exlab">One manuscript, as Core holds it</div>
+  <div class="excard" id="excard"></div>
+  <div class="exfoot">Searching any one of these finds this manuscript.</div>
  </div>
  <div class="scopeline">Transcriptions are produced automatically and have not
   been corrected by hand.</div>
@@ -838,6 +915,29 @@ function goHome(){
   window.scrollTo(0,0);
 }
 document.getElementById('homeBtn').addEventListener('click',goHome);
+
+// The worked example under the box. If the server has nothing for it, the
+// block stays hidden and the page is exactly as it would have been.
+async function example(){
+ let d; try{ d=await (await fetch('/example')).json(); }catch(e){ return; }
+ if(!d||!d.alma) return;
+ const rows=[];
+ const add=(k,v,plain)=>{ if(v) rows.push(
+   `<div class="exrow"><div class="k">${esc(k)}</div><div class="v${plain?' plain':''}">${esc(v)}</div></div>`); };
+ (d.former||[]).forEach(f=>add(f.kind||'also catalogued as',f.value,true));
+ add('ALMA, the catalogue record',d.alma);
+ add('IE, the Rosetta scanning',d.ie);
+ add('FL, internal image number',d.fl_internal);
+ add('FL, servable image number',d.fl_servable);
+ if(!rows.length) return;
+ const where=[d.library,d.city,d.country].filter(Boolean).map(esc).join(', ');
+ document.getElementById('excard').innerHTML=
+   `<div class="exhead">${esc(d.shelfmark)||'—'}</div>`
+   +(where?`<div class="exwhere">${where}${d.n_scans?' · '+d.n_scans+' scanning'+(d.n_scans>1?'s':''):''}</div>`:'')
+   +rows.join('');
+ document.getElementById('example').hidden=false;
+}
+example();
 document.querySelectorAll('.try button').forEach(function(b){
   b.addEventListener('click',function(){
     document.getElementById('q').value=b.dataset.try;
@@ -1999,6 +2099,9 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers(); self.wfile.write(data)
             return
+        if u.path=="/example":
+            try: return self._s(json.dumps(example_card(), ensure_ascii=False))
+            except Exception: return self._s("{}")
         if u.path=="/project" or u.path=="/project/":
             return self._s(PROJECT_PAGE,"text/html; charset=utf-8")
         if u.path=="/dating":
