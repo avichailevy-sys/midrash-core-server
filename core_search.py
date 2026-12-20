@@ -583,9 +583,9 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
  tell me</a>.</div>
 <div id="introTop">
- <h2>An index of every Hebrew manuscript, under every number it goes by</h2>
+ <h2>An index of every Hebrew manuscript, its catalogue record and its text</h2>
  <p>MiDRASH Core holds one entry for each manuscript in the National Library of
- Israel's Ktiv catalogue, from libraries worldwide. An entry gathers the full
+ Israel's Ktiv catalogue, from libraries worldwide. An entry gathers the
  catalogue record, what the manuscript is called now and what it was called
  before, the numbers its scans and images carry, and its text where there is
  any. Start from any one of them.</p>
