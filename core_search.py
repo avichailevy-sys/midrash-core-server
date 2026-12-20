@@ -373,6 +373,10 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  body{font-family:system-ui,sans-serif;margin:0;background:#FBFAF6;color:#1F2B3A}
  header{padding:13px 22px;border-bottom:1px solid #D2CBB8;background:#fff;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
  h1{font-size:18px;margin:0;font-family:Georgia,serif}
+ h1 button{all:unset;cursor:pointer;color:inherit;font:inherit}
+ body.home h1 button{cursor:default}
+ h1 button:hover{color:#26456B}
+ body.home h1 button:hover{color:inherit}
  .stat{color:#5A6473;font-size:12px}
  .txtb{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:999px;
    background:#EFEAF6;color:#4B3B78;border:1px solid #DCD2EC;direction:rtl}
@@ -485,7 +489,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  footer.credits p{margin:0;font-size:11.5px;line-height:1.55;
    color:#5A6473;max-width:960px}
 </style></head><body class="home">
-<header><h1>MiDRASH Core</h1><span class="stat" id="stat">…</span>
+<header><h1><button type="button" id="homeBtn" title="back to the start">MiDRASH Core</button></h1><span class="stat" id="stat">…</span>
  <nav class="vw">
   <a href="/notes">Catalogue notes</a>
   <a href="/dating">Dating lookup</a>
@@ -499,7 +503,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
  tell me</a>.</div>
 <div id="introTop">
- <h2>Find a Hebrew manuscript, whatever it is called</h2>
+ <h2>One search across the whole catalogue of Hebrew manuscripts</h2>
  <p>MiDRASH Core is a single search over the National Library of Israel's whole
  Ktiv catalogue of manuscripts in Hebrew script, held in libraries worldwide.
  Search a shelfmark, a title, a place, a catalogue or digitisation number, or
@@ -806,6 +810,25 @@ document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
 // first search of any kind puts the table and its filters back, and from then
 // on the page behaves exactly as before.
 function leaveHome(){document.body.classList.remove('home');}
+// Clicking the name goes back to the start: clears the box and every filter,
+// empties the results and the detail panel, and shows the introduction again.
+function goHome(){
+  ['q','ftitle','fshelf','flib','fplace'].forEach(function(id){
+    var e=document.getElementById(id); if(e) e.value='';});
+  document.getElementById('gz').value='';
+  document.getElementById('scope').value='';
+  document.getElementById('joinonly').checked=false;
+  clearTimeout(t); runSeq++; busy(false);
+  off=0; total=0; shownAlma='';
+  document.getElementById('rows').innerHTML='';
+  document.getElementById('count').textContent='';
+  document.getElementById('detail').innerHTML=
+    '<div class="empty">Select a result to see its full record and image.</div>';
+  try{history.replaceState(null,'',location.pathname);}catch(e){}
+  document.body.classList.add('home');
+  window.scrollTo(0,0);
+}
+document.getElementById('homeBtn').addEventListener('click',goHome);
 document.querySelectorAll('.try button').forEach(function(b){
   b.addEventListener('click',function(){
     document.getElementById('q').value=b.dataset.try;
