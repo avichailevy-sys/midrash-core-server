@@ -382,6 +382,15 @@ def example_card():
                         "SELECT fl FROM images WHERE alma=? AND fl!=''", (alma,))
                     card["fl_servable"] = one(
                         "SELECT fl FROM manifest_images WHERE alma=? AND fl!=''", (alma,))
+                    # a page to show. Not the first: that is nearly always the
+                    # binding or a colour card. Tenth if there is one, else the
+                    # first rather than nothing.
+                    card["fl_image"] = (
+                        one("SELECT fl FROM manifest_images WHERE alma=? AND fl!='' "
+                            "ORDER BY canvas_no LIMIT 1 OFFSET 9", (alma,))
+                        or one("SELECT fl FROM manifest_images WHERE alma=? AND fl!='' "
+                               "LIMIT 1 OFFSET 9", (alma,))
+                        or card["fl_servable"])
         finally:
             con.close()
     except Exception:
@@ -503,7 +512,15 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  #example{margin-top:38px;text-align:start}
  .exlab{font-size:14px;color:#737B88;text-align:center;margin-bottom:11px}
  .excard{border:1px solid #D2CBB8;border-radius:12px;background:#fff;
-   padding:18px 20px}
+   padding:18px 20px;display:flex;gap:22px;align-items:flex-start}
+ .excard .exbody{flex:1;min-width:0}
+ .exim{flex:0 0 190px;border:1px solid #E3DDCC;border-radius:7px;overflow:hidden;
+   background:#F4F2EB;line-height:0}
+ .exim img{width:100%;height:auto;display:block}
+ @media (max-width:620px){
+   .excard{flex-direction:column}
+   .exim{flex:0 0 auto;align-self:center;max-width:230px}
+ }
  .excard .exhead{font-size:19px;font-weight:600;margin-bottom:2px}
  .excard .exwhere{font-size:14.5px;color:#5A6473;margin-bottom:14px}
  .exrow{display:flex;gap:14px;padding:7px 0;border-top:1px solid #F0ECE0;
@@ -931,10 +948,15 @@ async function example(){
  add('FL, servable image number',d.fl_servable);
  if(!rows.length) return;
  const where=[d.library,d.city,d.country].filter(Boolean).map(esc).join(', ');
- document.getElementById('excard').innerHTML=
-   `<div class="exhead">${esc(d.shelfmark)||'—'}</div>`
+ // the page image, if there is one. NLI's image service is often down
+ // overnight, so a failure removes the picture and leaves the rest.
+ const im=d.fl_image
+   ?`<div class="exim" id="exim"><img src="${esc(VIEW(d.fl_image).replace('/full/900,/','/full/400,/'))}" alt="A page of ${esc(d.shelfmark)||'the manuscript'}" loading="lazy" onerror="var e=document.getElementById('exim');if(e)e.remove();"></div>`
+   :'';
+ document.getElementById('excard').innerHTML= im+
+   `<div class="exbody"><div class="exhead">${esc(d.shelfmark)||'—'}</div>`
    +(where?`<div class="exwhere">${where}${d.n_scans?' · '+d.n_scans+' scanning'+(d.n_scans>1?'s':''):''}</div>`:'')
-   +rows.join('');
+   +rows.join('')+`</div>`;
  document.getElementById('example').hidden=false;
 }
 example();
