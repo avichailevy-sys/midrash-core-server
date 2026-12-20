@@ -343,6 +343,34 @@ def manifest_pages(alma, c):
 EXAMPLE_SHELFMARK = "Ms. BR 87"   # a former shelfmark, MARC 942 indicator 5
 _EXAMPLE = None
 
+# The picture on the opening page: the illuminated opening of the Worms Mahzor,
+# chosen by looking through its 228 pages. Its own record supplies the caption,
+# so nothing about it is written into the page by hand except which page.
+HERO_ALMA = "990000445600205171"
+HERO_FL = "FL21042245"            # canvas 3, the archway with the display word
+_HERO = None
+
+def hero_card():
+    global _HERO
+    if _HERO is not None:
+        return _HERO
+    card = {}
+    try:
+        con = connect(); c = con.cursor()
+        try:
+            m = c.execute("SELECT shelfmark,title,date,library,city "
+                          "FROM manuscripts WHERE alma=?", (HERO_ALMA,)).fetchone()
+            if m:
+                card = {"alma": HERO_ALMA, "fl": HERO_FL,
+                        "shelfmark": m["shelfmark"], "title": m["title"],
+                        "date": m["date"], "library": m["library"], "city": m["city"]}
+        finally:
+            con.close()
+    except Exception:
+        card = {}
+    _HERO = card
+    return _HERO
+
 def example_card():
     global _EXAMPLE
     if _EXAMPLE is not None:
@@ -488,8 +516,11 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  nav.vw .sep{width:1px;height:17px;background:#E0DAC9;margin:0 5px}
  nav.vw a.proj{color:#26456B;border-color:#C2CBD8;background:#F7F9FC}
  nav.vw a.proj:hover{background:#EDF2F9;border-color:#A8B6C9}
- .newbar{background:#FFF8E1;border-bottom:1px solid #E8DCAE;color:#5A4A1F;
-   font-size:13px;padding:9px 22px;line-height:1.45}
+ /* this used to be a yellow strip, which read as a warning rather than an
+    invitation. On the opening page it is replaced by a friendly line further
+    down, near the bottom, where it reads as an offer and not an alarm. */
+ .newbar{background:#F6F4EC;border-bottom:1px solid #E6E0D0;color:#5A6473;
+   font-size:13.5px;padding:10px 22px;line-height:1.45}
  .newbar a{color:#26456B;font-weight:600}
  nav.vw svg.lk{width:9px;height:11px;color:#9AA0A8;flex:none}
  .bar{padding:11px 22px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #ECE7D9;background:#fff}
@@ -503,19 +534,34 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
     than something to use. Nothing is removed: the table and its filters come
     back the moment anything is searched. */
  #introTop,#introBottom{display:none}
- body.home #introTop,body.home #introBottom{display:block}
+ body.home #introTop{display:flex}
+ body.home #introBottom{display:block}
  body.home main{display:none}
  /* on the opening page the big line below the box already gives the counts */
  body.home header .stat{display:none}
- body.home .newbar{font-size:14px;padding:11px 22px}
+ body.home .newbar{display:none}
+ .hello{margin-top:20px;font-size:15.5px;color:#4A5565;line-height:1.6}
+ .hello a{color:#26456B;font-weight:600}
  body.home .bar{border-bottom:none;background:transparent;padding:0 22px;
    max-width:800px;margin:0 auto}
  body.home .bar select,body.home .bar label{display:none}
  body.home input#q{font-size:19px;padding:16px 19px;min-width:0}
- #introTop{max-width:800px;margin:0 auto;padding:60px 22px 26px;text-align:center}
+ #introTop{max-width:1060px;margin:0 auto;padding:52px 22px 26px;
+   gap:46px;align-items:center;justify-content:center}
+ #introTop .introwords{flex:1 1 520px;max-width:620px}
  #introTop h2{font-family:Georgia,serif;font-size:37px;font-weight:600;
    margin:0 0 16px;letter-spacing:-.3px;line-height:1.2}
  #introTop p{margin:0;font-size:18px;line-height:1.65;color:#434E5E}
+ #hero{flex:0 0 330px;margin:0}
+ #hero .heroim{border:1px solid #D2CBB8;border-radius:10px;overflow:hidden;
+   background:#F4F2EB;line-height:0;box-shadow:0 2px 14px rgba(60,50,30,.10)}
+ #hero img{width:100%;height:auto;display:block}
+ #hero figcaption{margin-top:9px;font-size:13px;line-height:1.5;color:#737B88}
+ @media (max-width:900px){
+   body.home #introTop{flex-direction:column;gap:26px;text-align:center}
+   #introTop .introwords{flex:1 1 auto}
+   #hero{flex:0 0 auto;max-width:330px;order:2}
+ }
  #introBottom{max-width:800px;margin:0 auto;padding:20px 22px 56px;text-align:center}
  #homestat{font-size:16px;color:#4A5565;line-height:1.7}
  .tryline{margin-top:30px;font-size:16px;color:#4A5565}
@@ -612,16 +658,20 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
   <span class="sep"></span>
   <a href="/project" class="proj" title="for MiDRASH project members">MiDRASH project<svg class="lk" viewBox="0 0 10 12"><path d="M2.2 5.2V3.3a2.8 2.8 0 0 1 5.6 0v1.9" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="5" width="8" height="6.3" rx="1.2" fill="currentColor"/></svg></a>
  </nav></header>
-<div class="newbar">MiDRASH Core is new. If something looks wrong, or you cannot find a
- manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
- tell me</a>.</div>
+<div class="newbar">MiDRASH Core is new and still growing.
+ <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core">Tell me what you
+ find, what is missing, or what would help your work</a>.</div>
 <div id="introTop">
+ <figure id="hero" hidden><div class="heroim"><img id="heroImg" alt=""></div>
+  <figcaption id="heroCap"></figcaption></figure>
+ <div class="introwords">
  <h2>An index of every Hebrew manuscript, its catalogue record and its text</h2>
  <p>MiDRASH Core holds one entry for each manuscript in the National Library of
  Israel's Ktiv catalogue, from libraries worldwide. An entry gathers the
  catalogue record, what the manuscript is called now and what it was called
  before, the numbers its scans and images carry, and its text where there is
  any. Start from any one of them.</p>
+ </div>
 </div>
 <div class="bar">
  <input id="q" placeholder="Search everything, or any ID (ALMA / IE / FL / C-scan / FGP no.)" autocomplete="off">
@@ -645,6 +695,9 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  </div>
  <div class="scopeline">Transcriptions are produced automatically and have not
   been corrected by hand.</div>
+ <div class="hello">MiDRASH Core is new and still growing. Tell me what you
+  find, what is missing, or what would help your work:
+  <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core">avichaile@tauex.tau.ac.il</a></div>
 </div>
 <main>
  <div class="list">
@@ -982,6 +1035,21 @@ async function example(){
  document.getElementById('example').hidden=false;
 }
 example();
+
+// the picture on the opening page, with its caption from its own record
+async function hero(){
+ let d; try{ d=await (await fetch('/hero')).json(); }catch(e){ return; }
+ if(!d||!d.fl) return;
+ const img=document.getElementById('heroImg');
+ img.onerror=function(){ const e=document.getElementById('hero'); if(e) e.remove(); };
+ img.alt=(d.title||d.shelfmark||'A Hebrew manuscript')+', an illuminated opening';
+ img.src=VIEW(d.fl).replace('/full/900,/','/full/700,/');
+ const bits=[(d.title||'').replace(/\.\s*$/,''),d.shelfmark,d.date,
+             [d.library,d.city].filter(Boolean).join(', ')].filter(Boolean);
+ document.getElementById('heroCap').textContent=bits.join(' · ');
+ document.getElementById('hero').hidden=false;
+}
+hero();
 document.querySelectorAll('.try button').forEach(function(b){
   b.addEventListener('click',function(){
     document.getElementById('q').value=b.dataset.try;
@@ -2145,6 +2213,9 @@ class H(BaseHTTPRequestHandler):
             return
         if u.path=="/example":
             try: return self._s(json.dumps(example_card(), ensure_ascii=False))
+            except Exception: return self._s("{}")
+        if u.path=="/hero":
+            try: return self._s(json.dumps(hero_card(), ensure_ascii=False))
             except Exception: return self._s("{}")
         if u.path=="/project" or u.path=="/project/":
             return self._s(PROJECT_PAGE,"text/html; charset=utf-8")
