@@ -412,6 +412,30 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  label{font-size:13px;color:#5A6473;display:inline-flex;gap:5px;align-items:center}
  main{display:grid;grid-template-columns:1fr 400px;align-items:start}
  .list{overflow:auto}
+ /* The opening state, shown until the first search. Core used to drop the
+    reader straight into 576,398 rows, which reads as an internal tool rather
+    than something to use. Nothing is removed: the table and its filters come
+    back the moment anything is searched. */
+ #introTop,#introBottom{display:none}
+ body.home #introTop,body.home #introBottom{display:block}
+ body.home main{display:none}
+ body.home .bar{border-bottom:none;background:transparent;padding:0 22px;
+   max-width:720px;margin:0 auto}
+ body.home .bar select,body.home .bar label{display:none}
+ body.home input#q{font-size:16px;padding:13px 16px;min-width:0}
+ #introTop{max-width:720px;margin:0 auto;padding:54px 22px 20px;text-align:center}
+ #introTop h2{font-family:Georgia,serif;font-size:29px;font-weight:600;
+   margin:0 0 12px;letter-spacing:-.2px;line-height:1.25}
+ #introTop p{margin:0;font-size:15px;line-height:1.6;color:#4A5565}
+ #introBottom{max-width:720px;margin:0 auto;padding:15px 22px 54px;text-align:center}
+ #homestat{font-size:12.5px;color:#5A6473;line-height:1.65}
+ .tryline{margin-top:24px;font-size:13px;color:#5A6473}
+ .try{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+ .try button{border:1px solid #D2CBB8;background:#fff;border-radius:999px;
+   padding:6px 15px;font-size:13px;cursor:pointer;font-family:inherit;color:#26456B}
+ .try button:hover{background:#F3F0E7;border-color:#C2BAA4}
+ .try button .w{color:#8A9099;font-size:12px;margin-inline-start:7px}
+ .scopeline{margin-top:26px;font-size:12.5px;color:#7A8290;line-height:1.6}
  .count{padding:7px 22px;color:#5A6473;font-size:12px;display:flex;gap:12px;align-items:center}
  /* a search over the transcribed text can take a moment: say so, rather than
     leaving the reader wondering whether their return key did anything */
@@ -460,7 +484,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  footer.credits .logos img{height:40px;width:auto}
  footer.credits p{margin:0;font-size:11.5px;line-height:1.55;
    color:#5A6473;max-width:960px}
-</style></head><body>
+</style></head><body class="home">
 <header><h1>MiDRASH Core</h1><span class="stat" id="stat">…</span>
  <nav class="vw">
   <a href="/notes">Catalogue notes</a>
@@ -474,11 +498,30 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
 <div class="newbar">MiDRASH Core is new. If something looks wrong, or you cannot find a
  manuscript you know exists, <a href="mailto:avichaile@tauex.tau.ac.il?subject=MiDRASH%20Core%20feedback">please
  tell me</a>.</div>
+<div id="introTop">
+ <h2>Find a Hebrew manuscript, whatever it is called</h2>
+ <p>MiDRASH Core is a single search over the National Library of Israel's whole
+ Ktiv catalogue of manuscripts in Hebrew script, held in libraries worldwide.
+ Search a shelfmark, a title, a place, a catalogue or digitisation number, or
+ the text itself.</p>
+</div>
 <div class="bar">
  <input id="q" placeholder="Search everything, or any ID (ALMA / IE / FL / C-scan / FGP no.)" autocomplete="off">
  <select id="scope" title="what to search in"><option value="">search everything</option><option value="cat">catalogue only</option><option value="text">transcribed text only</option></select>
  <select id="gz"><option value="">all manuscripts</option><option value="gz">from the Cairo Genizah</option><option value="nogz">not from the Genizah</option></select>
  <label><input type="checkbox" id="joinonly"> in a join</label>
+</div>
+<div id="introBottom">
+ <div id="homestat">…</div>
+ <div class="tryline">Try
+  <div class="try">
+   <button type="button" data-try="Ms. BR 87">Ms. BR 87<span class="w">a former shelfmark</span></button>
+   <button type="button" data-try="990001981090205171">990001981090205171<span class="w">an ALMA number</span></button>
+   <button type="button" data-try="&#1489;&#1512;&#1493;&#1498; &#1488;&#1514;&#1492; &#1500;&#1497;&#1492;&#1493;&#1492;">&#1489;&#1512;&#1493;&#1498; &#1488;&#1514;&#1492; &#1500;&#1497;&#1492;&#1493;&#1492;<span class="w">in the transcribed text</span></button>
+  </div>
+ </div>
+ <div class="scopeline">Transcriptions are produced automatically and have not
+  been corrected by hand.</div>
 </div>
 <main>
  <div class="list">
@@ -506,7 +549,11 @@ const IIIF=fl=>`https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/ma
 // a page at full size is several megabytes, far too slow to turn pages with
 const VIEW=fl=>`https://nli-proxy.avichai-levy.workers.dev/IIIFv21/${fl}/full/900,/0/default.jpg`;
 async function stats(){const d=await (await fetch('/stats')).json();
- document.getElementById('stat').textContent=d.total.toLocaleString()+' catalogue records · '+d.genizah.toLocaleString()+' Genizah records · '+d.joins.toLocaleString()+' joins';}
+ document.getElementById('stat').textContent=d.total.toLocaleString()+' catalogue records · '+d.genizah.toLocaleString()+' Genizah records · '+d.joins.toLocaleString()+' joins';
+ const h=document.getElementById('homestat');
+ if(h) h.textContent=d.total.toLocaleString()+' catalogue records: about 105,000 manuscripts '
+   +'and about 290,000 Cairo Genizah fragments, from every library Ktiv covers.'
+   +(d.text?' '+d.text.toLocaleString()+' manuscripts also have searchable transcribed text.':'');}
 function params(){const p=new URLSearchParams();p.set('q',document.getElementById('q').value);
  p.set('gz',document.getElementById('gz').value);p.set('joinonly',document.getElementById('joinonly').checked?'1':'');
  p.set('scope',document.getElementById('scope').value);
@@ -743,6 +790,7 @@ function sayTooShort(){
 }
 function typed(force){
   clearTimeout(t);
+  leaveHome();
   if (!force && tooShort()) { busy(false); sayTooShort(); return; }
   t = setTimeout(() => { off = 0; run(); }, force ? 0 : 220);
 }
@@ -753,9 +801,20 @@ function typed(force){
 });
 document.getElementById('prev').onclick=()=>{off=Math.max(0,off-50);run();};
 document.getElementById('next').onclick=()=>{if(off+50<total){off+=50;run();}};
-stats();run();
+
+// The page opens on the introduction instead of on the whole catalogue. The
+// first search of any kind puts the table and its filters back, and from then
+// on the page behaves exactly as before.
+function leaveHome(){document.body.classList.remove('home');}
+document.querySelectorAll('.try button').forEach(function(b){
+  b.addEventListener('click',function(){
+    document.getElementById('q').value=b.dataset.try;
+    document.getElementById('q').focus();
+    typed(true);});});
+stats();
 // ?open=<alma> opens one manuscript straight away, so other pages can link in
-(function(){var a=new URLSearchParams(location.search).get('open');if(a)gotoPartner(a,'');})();
+(function(){var a=new URLSearchParams(location.search).get('open');
+ if(a){leaveHome();run();gotoPartner(a,'');}})();
 </script>
 <footer class="credits">
  <div class="logos">
@@ -1854,7 +1913,12 @@ class H(BaseHTTPRequestHandler):
                "genizah":c.execute("SELECT COUNT(*) FROM manuscripts WHERE is_genizah=1").fetchone()[0],
                "images":c.execute("SELECT COUNT(*) FROM images").fetchone()[0],
                "joins":c.execute("SELECT COUNT(*) FROM joins").fetchone()[0]}
-            con.close(); return self._s(json.dumps(d))
+            con.close()
+            # how many manuscripts have transcribed text, for the opening page.
+            # tx_almas() is cached, so this costs nothing after the first call.
+            try: d["text"]=len(tx_almas())
+            except Exception: d["text"]=0
+            return self._s(json.dumps(d))
         if u.path=="/search":
             return self._s(json.dumps(search(g("q"),g("gz"),g("joinonly")=="1",int(g("offset","0") or 0), g("ftitle"),g("fshelf"),g("flib"),g("fplace"), g("scope")), ensure_ascii=False))
         if u.path=="/ms":
