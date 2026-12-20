@@ -423,23 +423,32 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  #introTop,#introBottom{display:none}
  body.home #introTop,body.home #introBottom{display:block}
  body.home main{display:none}
+ /* on the opening page the big line below the box already gives the counts */
+ body.home header .stat{display:none}
+ body.home .newbar{font-size:14px;padding:11px 22px}
  body.home .bar{border-bottom:none;background:transparent;padding:0 22px;
-   max-width:720px;margin:0 auto}
+   max-width:800px;margin:0 auto}
  body.home .bar select,body.home .bar label{display:none}
- body.home input#q{font-size:16px;padding:13px 16px;min-width:0}
- #introTop{max-width:720px;margin:0 auto;padding:54px 22px 20px;text-align:center}
- #introTop h2{font-family:Georgia,serif;font-size:29px;font-weight:600;
-   margin:0 0 12px;letter-spacing:-.2px;line-height:1.25}
- #introTop p{margin:0;font-size:15px;line-height:1.6;color:#4A5565}
- #introBottom{max-width:720px;margin:0 auto;padding:15px 22px 54px;text-align:center}
- #homestat{font-size:12.5px;color:#5A6473;line-height:1.65}
- .tryline{margin-top:24px;font-size:13px;color:#5A6473}
- .try{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+ body.home input#q{font-size:19px;padding:16px 19px;min-width:0}
+ #introTop{max-width:800px;margin:0 auto;padding:60px 22px 26px;text-align:center}
+ #introTop h2{font-family:Georgia,serif;font-size:37px;font-weight:600;
+   margin:0 0 16px;letter-spacing:-.3px;line-height:1.2}
+ #introTop p{margin:0;font-size:18px;line-height:1.65;color:#434E5E}
+ #introBottom{max-width:800px;margin:0 auto;padding:20px 22px 56px;text-align:center}
+ #homestat{font-size:16px;color:#4A5565;line-height:1.7}
+ .tryline{margin-top:30px;font-size:16px;color:#4A5565}
+ .try{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:13px}
  .try button{border:1px solid #D2CBB8;background:#fff;border-radius:999px;
-   padding:6px 15px;font-size:13px;cursor:pointer;font-family:inherit;color:#26456B}
+   padding:9px 19px;font-size:16px;cursor:pointer;font-family:inherit;color:#26456B}
  .try button:hover{background:#F3F0E7;border-color:#C2BAA4}
- .try button .w{color:#8A9099;font-size:12px;margin-inline-start:7px}
- .scopeline{margin-top:26px;font-size:12.5px;color:#7A8290;line-height:1.6}
+ .try button .w{color:#7E858E;font-size:14px;margin-inline-start:9px}
+ .scopeline{margin-top:30px;font-size:14.5px;color:#737B88;line-height:1.6}
+ @media (max-width:640px){
+   #introTop{padding:34px 18px 20px}
+   #introTop h2{font-size:28px}
+   #introTop p{font-size:16.5px}
+   #homestat,.tryline,.try button{font-size:15px}
+ }
  .count{padding:7px 22px;color:#5A6473;font-size:12px;display:flex;gap:12px;align-items:center}
  /* a search over the transcribed text can take a moment: say so, rather than
     leaving the reader wondering whether their return key did anything */
