@@ -652,6 +652,7 @@ PAGE = r"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>MiDRASH Core 
  <nav class="vw">
   <a href="/notes">Catalogue notes</a>
   <a href="/dating">Dating lookup</a>
+  <a href="/vatican" title="download the Vatican transcriptions">Vatican texts</a>
   <span class="sep"></span>
   <a href="/bnfplus/" target="_blank" rel="noopener">BnF viewer</a>
   <a href="/geniza/" target="_blank" rel="noopener">GenizaNexus</a>
@@ -2204,11 +2205,15 @@ VATICAN_PAGE = """<!DOCTYPE html>
   details p{margin:10px 0;max-width:640px}
   code{font-family:"Courier New",monospace;background:var(--panel);
        padding:1px 5px;border:1px solid var(--rule-soft)}
+  a.back{display:inline-block;margin-bottom:14px;font-size:13px;
+         color:var(--hl);text-decoration:none}
+  a.back:hover{text-decoration:underline}
 </style>
 </head>
 <body>
 <div class="wrap">
 
+<a class="back" href="/">&larr; MiDRASH Core</a>
 <h1>Vatican transcriptions</h1>
 <p class="sub">MiDRASH Core &middot; automatic transcriptions of the Vatican
 Library Hebrew manuscripts, one text file per manuscript</p>
