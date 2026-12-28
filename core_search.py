@@ -2071,6 +2071,10 @@ f.onsubmit=function(e){
 # demand from the page JSON under VAT_DATA, read exactly as bnf_load.py reads
 # it, so nothing is duplicated into a database.
 #
+# The two data endpoints are /vatican-list and /vatican-txt, with a hyphen
+# and no slash, because nginx redirects anything under /vatican/ into
+# /project/ for the old Vatican viewer.
+#
 # NOTE ON ACCESS: this route sits on the public side of Core. Whoever can
 # open midrash-core.org can download any of these files unless nginx is told
 # otherwise. See the deployment note in the reply that shipped this.
@@ -2247,7 +2251,7 @@ function esc(s){return (s||'').replace(/[&<>"]/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 
 function run(){
-  fetch('/vatican/list?q='+encodeURIComponent(q.value))
+  fetch('/vatican-list?q='+encodeURIComponent(q.value))
    .then(function(r){return r.json();})
    .then(function(d){
      if(!d.rows || !d.rows.length){
@@ -2265,7 +2269,7 @@ function run(){
           '<td class="he">'+esc(r.title)+'</td>'+
           '<td class="he">'+esc(r.date)+'</td>'+
           '<td class="num">'+r.pages+'</td>'+
-          '<td><a class="dl" href="/vatican/txt?folder='+
+          '<td><a class="dl" href="/vatican-txt?folder='+
             encodeURIComponent(r.folder)+(nm.checked?'&margins=0':'')+
             '">download text</a></td></tr>';
      }
@@ -2441,14 +2445,14 @@ class H(BaseHTTPRequestHandler):
             return self._s(PROJECT_PAGE,"text/html; charset=utf-8")
         if u.path=="/vatican" or u.path=="/vatican/":
             return self._s(VATICAN_PAGE,"text/html; charset=utf-8")
-        if u.path=="/vatican/list":
+        if u.path=="/vatican-list":
             try:
                 return self._s(json.dumps(vatican_list(g("q")),
                                           ensure_ascii=False))
             except Exception as e:
                 return self._s(json.dumps({"total":0,"corpus":0,"rows":[],
                                            "error":str(e)}, ensure_ascii=False))
-        if u.path=="/vatican/txt":
+        if u.path=="/vatican-txt":
             folder = g("folder")
             try:
                 body = vatican_text(folder, g("margins","1") != "0")
