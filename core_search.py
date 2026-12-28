@@ -2062,6 +2062,226 @@ f.onsubmit=function(e){
 
 # ------------------------------------------------------------ end of block
 
+# ----------------------------------------------- Vatican transcription texts
+# A reader finds a manuscript by shelfmark, title or subject and takes its
+# transcription away as one plain-text file.
+#
+# The manuscript list is data/vatican_core.tsv, written by vatican_lookup.py:
+# 794 rows, small enough to hold in memory. The text itself is built on
+# demand from the page JSON under VAT_DATA, read exactly as bnf_load.py reads
+# it, so nothing is duplicated into a database.
+#
+# NOTE ON ACCESS: this route sits on the public side of Core. Whoever can
+# open midrash-core.org can download any of these files unless nginx is told
+# otherwise. See the deployment note in the reply that shipped this.
+VAT_DATA = "/var/www/bnfplus/data"
+VAT_TSV = os.path.join(_HERE, "data", "vatican_core.tsv")
+
+try:
+    from vatican_txt import page_text as _vat_page, read_tsv as _vat_read
+except Exception:                                 # the file is optional
+    _vat_page = _vat_read = None
+
+# columns of vatican_core.tsv
+_VC = {"folder": 0, "alma": 3, "pages": 5, "shelf": 6, "library": 7,
+       "title": 8, "date": 9, "lang": 11, "genre": 12, "subject": 13,
+       "extent": 14, "source": 15}
+
+_VAT_ROWS = None
+
+
+def vat_rows():
+    """[{...}] for every Vatican folder, read once and kept."""
+    global _VAT_ROWS
+    if _VAT_ROWS is None:
+        out = []
+        if _vat_read:
+            for folder, r in sorted(_vat_read(VAT_TSV).items()):
+                g = lambda k: r[_VC[k]] if len(r) > _VC[k] else ""
+                try:
+                    npages = int(g("pages") or 0)
+                except ValueError:
+                    npages = 0
+                out.append({"folder": folder, "alma": g("alma"),
+                            "pages": npages, "shelf": g("shelf") or folder,
+                            "library": g("library"), "title": g("title"),
+                            "date": g("date"), "subject": g("subject"),
+                            "genre": g("genre"), "source": g("source")})
+        _VAT_ROWS = out
+    return _VAT_ROWS
+
+
+def vatican_list(q="", limit=400):
+    """Manuscripts whose shelfmark, title, subject, ALMA or folder match q."""
+    rows = vat_rows()
+    q = (q or "").strip()
+    if q:
+        n = q.lower()
+        rows = [r for r in rows if n in (
+            r["shelf"] + " " + r["title"] + " " + r["subject"] + " " +
+            r["genre"] + " " + r["alma"] + " " + r["folder"]).lower()]
+    return {"total": len(rows), "corpus": len(vat_rows()),
+            "rows": rows[:limit], "truncated": len(rows) > limit}
+
+
+def vatican_text(folder, margins=True):
+    """The whole transcription of one folder as text. Raises on a bad name."""
+    if not re.match(r"^[A-Za-z0-9_.\-]+$", folder or "") or ".." in folder:
+        raise ValueError("bad folder name")
+    src = os.path.join(VAT_DATA, folder)
+    if not os.path.isdir(src) or not _vat_page:
+        raise ValueError("no such manuscript")
+    names = sorted(n for n in os.listdir(src) if n.endswith(".json"))
+    meta = next((r for r in vat_rows() if r["folder"] == folder), None)
+    pages = []
+    for n in names:
+        try:
+            pno, folio, txt = _vat_page(os.path.join(src, n), margins)
+        except Exception:
+            continue
+        pages.append((folio or (("page %d" % pno) if pno >= 0 else n), txt))
+    head = ["%s, %s" % (meta["shelf"] if meta else folder,
+                        (meta["title"] if meta else "") or "(no catalogue title)"),
+            (meta["library"] if meta else "Vatican Library"),
+            "ALMA %s   folder %s   %d pages"
+            % ((meta["alma"] if meta else "unknown"), folder, len(pages)),
+            "",
+            "Automatic transcription (Kraken HTR), produced in the ERC-Synergy",
+            "MiDRASH project. It has not been corrected by hand and contains",
+            "recognition errors throughout. Line and page order follow the",
+            "scanning. " + ("Marginal text is marked [margin]." if margins
+                            else "Marginal text is left out."),
+            "=" * 70, "", ""]
+    body = ["[%s]\n%s\n" % (label, txt) for label, txt in pages]
+    return "\n".join(head) + "\n".join(body)
+
+
+VATICAN_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiDRASH Core - Vatican transcriptions</title>
+<style>
+  :root{--bg:#faf8f3;--panel:#f4f1e9;--panel-2:#eae5d8;--rule:#c9c2b4;
+    --rule-soft:#ddd8cc;--ink:#1c1a17;--muted:#5b5449;--hl:#6a7a52;}
+  *{box-sizing:border-box}
+  body{font-family:Georgia,"Times New Roman",serif;background:var(--bg);
+       color:var(--ink);margin:0;padding:28px 20px;line-height:1.55}
+  .wrap{max-width:900px;margin:0 auto}
+  h1{font-size:22px;font-weight:normal;margin:0 0 2px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 22px}
+  form{background:var(--panel);border:1px solid var(--rule);padding:16px;
+       margin-bottom:8px;display:flex;gap:10px;align-items:flex-end}
+  .grow{flex:1}
+  label{display:block;font-size:12px;text-transform:uppercase;
+        letter-spacing:.5px;color:var(--muted);margin-bottom:4px}
+  input[type=text]{width:100%;padding:8px 10px;font-size:15px;
+       font-family:inherit;border:1px solid var(--rule);background:#fff;
+       color:var(--ink)}
+  button{font-family:inherit;font-size:15px;padding:8px 20px;cursor:pointer;
+         background:var(--hl);color:#fff;border:none;white-space:nowrap}
+  button:hover{background:#5a6a46}
+  .opts{font-size:12px;color:var(--muted);margin:0 0 18px}
+  .count{font-size:13px;color:var(--muted);margin:14px 0 6px}
+  table{border-collapse:collapse;width:100%}
+  th{text-align:left;font-size:11px;text-transform:uppercase;
+     letter-spacing:.5px;color:var(--muted);font-weight:bold;
+     padding:6px 10px 6px 0;border-bottom:1px solid var(--rule)}
+  td{padding:7px 10px 7px 0;border-bottom:1px solid var(--rule-soft);
+     vertical-align:top;font-size:14px}
+  td.num{text-align:right;color:var(--muted);white-space:nowrap}
+  a.dl{color:var(--hl);text-decoration:none;white-space:nowrap}
+  a.dl:hover{text-decoration:underline}
+  .he{direction:rtl;unicode-bidi:plaintext;text-align:left}
+  .empty{color:var(--muted);font-style:italic;padding:16px 0}
+  details{margin-top:28px;font-size:13px;color:var(--muted)}
+  summary{cursor:pointer;color:var(--hl)}
+  details p{margin:10px 0;max-width:640px}
+  code{font-family:"Courier New",monospace;background:var(--panel);
+       padding:1px 5px;border:1px solid var(--rule-soft)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Vatican transcriptions</h1>
+<p class="sub">MiDRASH Core &middot; automatic transcriptions of the Vatican
+Library Hebrew manuscripts, one text file per manuscript</p>
+
+<form id="f">
+  <div class="grow">
+    <label for="q">Search shelfmark, title or subject</label>
+    <input type="text" id="q" dir="auto" autocomplete="off"
+           placeholder="&#1494;&#1492;&#1512;   or   Vat. ebr. 226   or   Cabala">
+  </div>
+  <button type="submit">Search</button>
+</form>
+<p class="opts"><label style="display:inline;text-transform:none;
+  letter-spacing:0;font-size:12px"><input type="checkbox" id="nm">
+  leave marginal notes out of the download</label></p>
+
+<div id="count" class="count"></div>
+<div id="out"></div>
+
+<details>
+  <summary>What these files are</summary>
+  <p>Each manuscript was transcribed automatically with Kraken. The text has
+  <b>not</b> been corrected by hand and contains recognition errors on every
+  page. Treat it as a finding aid, not as an edition.</p>
+  <p>A downloaded file opens with the shelfmark, catalogue title and ALMA
+  number, then the pages in scanning order, each under its folio label in
+  square brackets. Marginal text follows the main block under
+  <code>[margin]</code> unless you tick the box above.</p>
+  <p>The catalogue details come from the National Library of Israel's Ktiv
+  records. Where a manuscript is bound in parts, each part is a separate
+  file (<code>pt.1</code>, <code>pt.2</code>).</p>
+</details>
+
+</div>
+<script>
+var q=document.getElementById('q'), out=document.getElementById('out'),
+    cnt=document.getElementById('count'), nm=document.getElementById('nm');
+
+function esc(s){return (s||'').replace(/[&<>"]/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+function run(){
+  fetch('/vatican/list?q='+encodeURIComponent(q.value))
+   .then(function(r){return r.json();})
+   .then(function(d){
+     if(!d.rows || !d.rows.length){
+       cnt.textContent='';
+       out.innerHTML='<p class="empty">Nothing matches that.</p>';
+       return;
+     }
+     cnt.textContent = d.total + ' of ' + d.corpus + ' manuscripts' +
+       (d.truncated ? ', showing the first ' + d.rows.length : '');
+     var h='<table><tr><th>Shelfmark</th><th>Title</th><th>Date</th>'+
+           '<th style="text-align:right">Pages</th><th></th></tr>';
+     for(var i=0;i<d.rows.length;i++){
+       var r=d.rows[i];
+       h+='<tr><td>'+esc(r.shelf)+'</td>'+
+          '<td class="he">'+esc(r.title)+'</td>'+
+          '<td class="he">'+esc(r.date)+'</td>'+
+          '<td class="num">'+r.pages+'</td>'+
+          '<td><a class="dl" href="/vatican/txt?folder='+
+            encodeURIComponent(r.folder)+(nm.checked?'&margins=0':'')+
+            '">download text</a></td></tr>';
+     }
+     out.innerHTML=h+'</table>';
+   })
+   .catch(function(){out.innerHTML='<p class="empty">Search failed.</p>';});
+}
+document.getElementById('f').addEventListener('submit',function(e){
+  e.preventDefault(); run();});
+nm.addEventListener('change',run);
+run();
+</script>
+</body>
+</html>
+"""
+
 PROJECT_PAGE = """<!doctype html><html lang=en><meta charset=utf-8>
 <title>MiDRASH project — MiDRASH Core</title>
 <meta name=viewport content="width=device-width,initial-scale=1">
@@ -2219,6 +2439,29 @@ class H(BaseHTTPRequestHandler):
             except Exception: return self._s("{}")
         if u.path=="/project" or u.path=="/project/":
             return self._s(PROJECT_PAGE,"text/html; charset=utf-8")
+        if u.path=="/vatican" or u.path=="/vatican/":
+            return self._s(VATICAN_PAGE,"text/html; charset=utf-8")
+        if u.path=="/vatican/list":
+            try:
+                return self._s(json.dumps(vatican_list(g("q")),
+                                          ensure_ascii=False))
+            except Exception as e:
+                return self._s(json.dumps({"total":0,"corpus":0,"rows":[],
+                                           "error":str(e)}, ensure_ascii=False))
+        if u.path=="/vatican/txt":
+            folder = g("folder")
+            try:
+                body = vatican_text(folder, g("margins","1") != "0")
+            except Exception:
+                self.send_response(404); self.end_headers(); return
+            b = body.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Content-Disposition",
+                             'attachment; filename="%s.txt"'
+                             % re.sub(r"[^A-Za-z0-9_.\-]", "_", folder))
+            self.send_header("Content-Length",str(len(b)))
+            self.end_headers(); self.wfile.write(b); return
         if u.path=="/dating":
             return self._s(DATING_PAGE,"text/html; charset=utf-8")
         if u.path=="/dating/lookup":
